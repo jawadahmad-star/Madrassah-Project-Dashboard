@@ -216,6 +216,30 @@ def build_visits(d, choices, acts, frame, sched):
     return visits
 
 
+# ------------------------------------------------------------------ daily progress report
+def load_progress():
+    """Monitoring team's daily sheet: one row per contacted madrassa with Status and Appointment Date."""
+    f = newest(["*Daily Progress Report*.xlsx"], [DATA_DIR, HERE])
+    if f is None:
+        return [], None
+    ws = openpyxl.load_workbook(f, data_only=True).worksheets[0]
+    head = {txt(c.value).lower(): c.column for c in ws[1] if c.value}
+    id_c, st_c, dt_c = head["madrassah id"], head["status"], head.get("appointment date")
+    rows = []
+    for r in range(2, ws.max_row + 1):
+        mid, status = txt(ws.cell(r, id_c).value).upper(), txt(ws.cell(r, st_c).value).upper()
+        if not mid:
+            continue
+        kind = ("done" if "DONE" in status else "refused" if "REFUS" in status
+                else "appt" if ("APPOINT" in status or "SCHEDUL" in status) else "other")
+        v = ws.cell(r, dt_c).value if dt_c else None
+        if isinstance(v, str) and txt(v).upper() not in ("", "N/A", "NA", "-"):
+            v = pd.to_datetime(v, errors="coerce", dayfirst=True)
+        day = v.date().isoformat() if isinstance(v, dt.datetime) and not pd.isna(v) else None
+        rows.append({"id": mid, "kind": kind, "status": status.title() or "Not stated", "date": day})
+    return rows, f
+
+
 # ------------------------------------------------------------------ encryption
 def encrypt(payload, password):
     from cryptography.hazmat.primitives import hashes
@@ -255,6 +279,10 @@ def main():
     d, export_file = load_export()
     visits = build_visits(d, choices, acts, frame, sched) if len(d) else []
 
+    progress, progress_file = load_progress()
+    unknown = [p['id'] for p in progress if p['id'] not in frame]
+    if unknown:
+        print('WARNING: progress report IDs not in the sample list:', unknown)
     last_sub = None
     if len(d) and "submissiondate" in d.columns:
         t = pd.to_datetime(d["submissiondate"], errors="coerce").max()
@@ -265,7 +293,9 @@ def main():
         "meta": {"generated": now.strftime("%d %b %Y, %I:%M %p").lstrip("0"), "today": now.date().isoformat(),
                  "lastSubmission": last_sub, "lastHeld": max(held_dates, default=None),
                  "scheduleUpdated": dt.date.fromtimestamp(sched_file.stat().st_mtime).isoformat(),
-                 "lessons": LESSONS},
+                 "lessons": LESSONS,
+                 "progressUpdated": dt.date.fromtimestamp(progress_file.stat().st_mtime).isoformat() if progress_file else None},
+        "progress": progress,
         "madrassas": madrassas,
         "visits": visits,
         "activities": {k: [[a["from"], a["to"], a["label"]] for a in v] for k, v in acts.items()},
@@ -277,6 +307,7 @@ def main():
     held = sum(l[1] for m in madrassas for l in m["lessons"])
     print(f"Export   : {export_file.name if export_file else 'none'}  ({len(d)} submissions)")
     print(f"Schedule : {sched_file.name}")
+    print(f"Progress : {progress_file.name if progress_file else 'none'}  ({len(progress)} madrassas)")
     print(f"Madrassas: {len(madrassas)} | classes held {held} of {len(madrassas) * LESSONS} "
           f"({held / (len(madrassas) * LESSONS):.1%}) | monitoring visits {len(visits)} "
           f"| visits with items to verify {sum(bool(v['flags']) for v in visits)}")

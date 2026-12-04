@@ -164,32 +164,6 @@ def build_visits(d, choices, acts, frame, sched):
         stay = leave - cstart if leave is not None and cstart is not None and leave >= cstart else None
         late = cstart - sl["t"] if sl and sl["t"] is not None and cstart is not None else None
 
-        flags = []
-        if not fr:
-            flags.append("Madrassa ID not found in the sample list")
-        if sl is not None:
-            if sl["d"] and date and sl["d"] != date:
-                flags.append(f"Visit date ({date}) differs from the schedule date of lesson {lesson} ({sl['d']})")
-            if not sl["d"]:
-                flags.append(f"Lesson {lesson} has no date in the class schedule")
-        if stay is not None and planned and stay < 0.8 * planned:
-            flags.append(f"Class start to monitor departure was {stay} of {planned} planned minutes "
-                         f"({round(100 * stay / planned)}%)")
-        if arrive is not None and cstart is not None and arrive > cstart:
-            flags.append("Monitor arrived after the class had started")
-        if late is not None and late > 15:
-            flags.append(f"Class started {late} minutes after the scheduled time")
-        if students is not None and enr and students > enr:
-            flags.append(f"Students present ({students}) exceed enrolled students ({enr})")
-        if pd.notna(dur) and dur < 300:
-            flags.append("Form was open for less than 5 minutes")
-        if pd.isna(acc) or acc > 50:
-            flags.append("GPS reading missing or weaker than 50 m accuracy")
-        if arm and theme in (1, 2) and theme != {1: 2, 2: 1}[arm]:
-            flags.append("Theme observed in class does not match the assigned course")
-        if marks and sum(m == 4 for m in marks) > len(marks) / 2:
-            flags.append("More than half of the timetable activities marked 'Not observed'")
-
         enum = txt(g("enum_label")) or choices.get("enum_name", {}).get(code(g("enum_name")), "Not recorded")
         visits.append({
             "id": mid, "lesson": lesson, "date": date, "monitor": enum,
@@ -204,15 +178,7 @@ def build_visits(d, choices, acts, frame, sched):
             "comment": txt(g("cls_comments")),
             "formMin": None if pd.isna(dur) else round(float(dur) / 60, 1),
             "gpsOk": int(pd.notna(acc) and acc <= 50),
-            "flags": flags,
         })
-    seen = {}
-    for v in visits:
-        seen.setdefault((v["id"], v["lesson"]), []).append(v)
-    for grp in seen.values():
-        if len(grp) > 1:
-            for v in grp:
-                v["flags"].append("Same madrassa and lesson submitted more than once")
     return visits
 
 
@@ -271,7 +237,7 @@ def main():
         m = {"id": mid, "name": txt(r["madrassa_name"]), "cluster": txt(r["cluster"]),
              "district": txt(r["district"]).replace("Muzzafargarh", "Muzaffargarh"),
              "trainer": txt(r["trainer_name"]), "arm": code(r["treatment_code"]), "armLabel": txt(r["treatment"]),
-             "enr": s["enr"], "issue": "" if s["issue"].lower() == "none" else s["issue"],
+             "enr": s["enr"], 
              "lessons": [[x["d"], x["h"], clock(x["t"])] for x in s["lessons"]]}
         frame[mid] = m
         madrassas.append(m)
@@ -309,8 +275,7 @@ def main():
     print(f"Schedule : {sched_file.name}")
     print(f"Progress : {progress_file.name if progress_file else 'none'}  ({len(progress)} madrassas)")
     print(f"Madrassas: {len(madrassas)} | classes held {held} of {len(madrassas) * LESSONS} "
-          f"({held / (len(madrassas) * LESSONS):.1%}) | monitoring visits {len(visits)} "
-          f"| visits with items to verify {sum(bool(v['flags']) for v in visits)}")
+          f"({held / (len(madrassas) * LESSONS):.1%}) | monitoring visits {len(visits)} ")
     print(f"index.html written ({len(html) // 1024} KB, encrypted)")
 
 

@@ -1,0 +1,10 @@
+# Allow-list: only the dashboard files below can ever be committed (raw data / PII stays local)
+*
+!.gitignore
+!.nojekyll
+!CNAME
+!README.md
+!index.html
+!build_dashboard.py
+!dashboard_template.html
+!update_dashboard.bat

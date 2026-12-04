@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Madrassah Project — Classroom Monitoring Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --rs-red:#E8192C; --rs-red-dark:#B5101E; --rs-red-mid:#C41020; --rs-red-muted:#F47885; --rs-red-light:#FDECEA; --rs-red-50:#FFF5F5;
+      --rs-navy:#2D3450; --rs-navy-dark:#1E2438; --rs-navy-mid:#3D4566; --rs-navy-soft:#6B7494; --rs-navy-light:#E8EAF2; --rs-navy-50:#F2F3F8;
+      --rs-cream:#FAF8F4; --white:#FFFFFF;
+      --teal-700:#0E7490; --teal-500:#0891B2; --teal-300:#67E8F9; --teal-100:#CFFAFE; --teal-50:#ECFEFF;
+      --amber-600:#D97706; --amber-500:#F59E0B; --amber-400:#FBBF24; --amber-100:#FEF3C7; --amber-50:#FFFBEB;
+      --purple-700:#6D28D9; --purple-500:#8B5CF6; --purple-100:#EDE9FE; --purple-50:#F5F3FF;
+      --green-600:#16A34A; --green-100:#DCFCE7; --green-50:#F0FDF4;
+      --n-900:#0f172a; --n-800:#1e293b; --n-700:#334155; --n-600:#475569; --n-400:#94a3b8; --n-200:#e2e8f0; --n-100:#f1f5f9;
+
+      /* semantic surfaces — the only things dark mode re-points */
+      --bg:#FAF8F4;
+      --surface:#FFFFFF;
+      --surface-2:#FFFFFF;
+      --text:#2D3450;
+      --text-2:#475569;
+      --text-3:#94A3B8;
+      --border:#E2E8F0;
+      --track:#F1F5F9;
+      --grid:#EEF1F6;
+      /* categorical series slots — assigned in fixed order, never cycled.
+         Validated against the #FFFFFF chart surface: lightness band, chroma
+         floor, protan/deutan separation, normal-vision floor and 3:1 contrast
+         all pass. Re-run the validator before changing any of these. */
+      --series-1:#3C549D; --series-2:#D31929; --series-3:#198FAF; --series-4:#C06B42;
+      --series-5:#8356C4; --series-6:#179142; --series-7:#D65E91; --series-8:#CC851B;
+      --muted-fill:#E2E8F0;
+      --shadow:0 1px 4px rgba(45,52,80,.07),0 4px 16px rgba(45,52,80,.05);
+      --shadow-lg:0 6px 24px rgba(45,52,80,.12);
+      --tint-red:var(--rs-red-light); --tint-navy:var(--rs-navy-light); --tint-amber:var(--amber-100);
+      --tint-teal:var(--teal-100); --tint-purple:var(--purple-100); --tint-green:var(--green-100);
+      --on-tint-red:#6B0A12; --on-tint-navy:var(--rs-navy-dark); --on-tint-amber:#78350f;
+      --on-tint-teal:var(--teal-700); --on-tint-purple:var(--purple-700); --on-tint-green:#14532d;
+    }
+    html[data-theme="dark"] {
+      --bg:#12151F;
+      --surface:#1A1F2E;
+      --surface-2:#222839;
+      --text:#E7EAF3;
+      --text-2:#A3ADC2;
+      --text-3:#6F7A91;
+      --border:#2C3346;
+      --track:#252B3B;
+      --grid:#262D3E;
+      --shadow:0 1px 4px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.28);
+      --shadow-lg:0 8px 28px rgba(0,0,0,.5);
+      --rs-navy-50:#202635; --rs-navy-light:#2A3145; --n-100:#252B3B; --n-200:#2C3346;
+      /* Same eight hues re-stepped for the #1A1F2E surface and validated
+         against it — not a lightened flip of the light set. */
+      --series-1:#5B79D2; --series-2:#EC2130; --series-3:#1B96B7; --series-4:#D76528;
+      --series-5:#9C59F2; --series-6:#1CA24B; --series-7:#B74276; --series-8:#BE8334;
+      --muted-fill:#333B50;
+      --tint-red:#3A1A20; --tint-navy:#232A3D; --tint-amber:#3A2E12;
+      --tint-teal:#12313B; --tint-purple:#2A2140; --tint-green:#12321F;
+      --on-tint-red:#FCA5AD; --on-tint-navy:#C3CAE0; --on-tint-amber:#FCD34D;
+      --on-tint-teal:#67E8F9; --on-tint-purple:#C4B5FD; --on-tint-green:#86EFAC;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    html { scroll-behavior:smooth; }
+    body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); min-height:100vh;
+           transition:background .25s ease, color .25s ease; -webkit-font-smoothing:antialiased; }
+
+    /* ===================== HEADER ===================== */
+    .header { background:var(--rs-navy-dark); color:white; position:sticky; top:0; z-index:100; box-shadow:0 4px 24px rgba(0,0,0,.35); border-bottom:3px solid var(--rs-red); }
+    .header-inner { max-width:1440px; margin:0 auto; padding:0 32px; display:flex; flex-direction:column; }
+    .header-top { display:flex; justify-content:space-between; align-items:center; gap:20px; padding:14px 0 12px; border-bottom:1px solid rgba(255,255,255,.08); }
+    .header-logo-wrap img { height:44px; display:block; }
+    .header-study { text-align:center; flex:1; padding:0 16px; }
+    .header-study-title { font-family:'Playfair Display',serif; font-size:22px; font-weight:700; color:#fff; letter-spacing:-.2px; display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; }
+    .header-study-sub { font-size:11px; color:rgba(255,255,255,.55); letter-spacing:.6px; text-transform:uppercase; margin-top:4px; }
+    .header-meta { text-align:right; font-size:12px; color:rgba(255,255,255,.55); line-height:1.7; white-space:nowrap; }
+    .header-meta strong { color:rgba(255,255,255,.9); font-size:13px; }
+    .header-pill { display:inline-block; background:var(--rs-red); color:#fff; font-size:10px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; padding:3px 10px; border-radius:99px; margin-top:4px; }
+    .theme-toggle { margin-top:8px; display:inline-flex; align-items:center; gap:6px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:rgba(255,255,255,.8);
+                    font-family:'Inter',sans-serif; font-size:11px; font-weight:600; letter-spacing:.3px; padding:5px 11px; border-radius:99px; cursor:pointer; transition:background .2s,color .2s; }
+    .theme-toggle:hover { background:rgba(255,255,255,.18); color:#fff; }
+
+    .nav-tabs { display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; }
+    .nav-tabs::-webkit-scrollbar { display:none; }
+    .nav-tab { padding:10px 16px; font-size:12.5px; font-weight:500; color:rgba(255,255,255,.55); cursor:pointer; border-radius:8px 8px 0 0; border:none; background:transparent; white-space:nowrap; transition:all .2s; letter-spacing:.2px; font-family:'Inter',sans-serif; }
+    .nav-tab:hover { color:rgba(255,255,255,.92); background:rgba(255,255,255,.07); }
+    .nav-tab.active { color:var(--text); background:var(--bg); font-weight:700; border-top:2px solid var(--rs-red); }
+
+    .main { max-width:1440px; margin:0 auto; padding:28px 32px 60px; }
+    .panel { display:none; }
+    .panel.active { display:block; animation:fadeIn .3s ease; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+    .section-header { margin-bottom:26px; padding-bottom:16px; border-bottom:2px solid var(--border); display:flex; align-items:flex-start; gap:14px; }
+    .section-header-accent { width:4px; min-height:52px; border-radius:99px; background:var(--rs-red); flex-shrink:0; margin-top:4px; }
+    .section-header h2 { font-size:26px; font-weight:700; color:var(--text); font-family:'Playfair Display',serif; }
+    .section-header .eyebrow { font-size:10.5px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:var(--rs-red); margin-bottom:5px; }
+    .section-header p { font-size:14px; color:var(--text-2); margin-top:6px; line-height:1.65; max-width:880px; }
+
+    /* ===================== KPI ===================== */
+    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-bottom:26px; }
+    .kpi-card { background:var(--surface); border-radius:14px; padding:22px 20px; box-shadow:var(--shadow); border-left:4px solid var(--rs-red); transition:transform .2s,box-shadow .2s; position:relative; overflow:hidden; }
+    .kpi-card::after { content:''; position:absolute; top:0; right:0; width:80px; height:80px; background:var(--tint-red); border-radius:0 14px 0 80px; opacity:.7; }
+    .kpi-card:hover { transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+    .kpi-card.navy { border-left-color:var(--rs-navy-soft); } .kpi-card.navy::after { background:var(--tint-navy); }
+    .kpi-card.amber { border-left-color:var(--amber-500); } .kpi-card.amber::after { background:var(--tint-amber); }
+    .kpi-card.teal { border-left-color:var(--teal-500); } .kpi-card.teal::after { background:var(--tint-teal); }
+    .kpi-card.purple { border-left-color:var(--purple-500); } .kpi-card.purple::after { background:var(--tint-purple); }
+    .kpi-card.green { border-left-color:var(--green-600); } .kpi-card.green::after { background:var(--tint-green); }
+    .kpi-icon { font-size:24px; margin-bottom:10px; position:relative; z-index:1; }
+    .kpi-value { font-size:32px; font-weight:800; color:var(--text); line-height:1; position:relative; z-index:1; letter-spacing:-.6px; font-variant-numeric:tabular-nums; }
+    .kpi-label { font-size:11.5px; color:var(--text-2); margin-top:7px; text-transform:uppercase; letter-spacing:.5px; font-weight:600; position:relative; z-index:1; }
+    .kpi-delta { font-size:11px; font-weight:600; margin-top:9px; padding:3px 8px; border-radius:99px; display:inline-block; position:relative; z-index:1; }
+    .kpi-delta.up { background:var(--tint-teal); color:var(--on-tint-teal); }
+    .kpi-delta.down { background:var(--tint-red); color:var(--on-tint-red); }
+    .kpi-delta.neutral { background:var(--tint-amber); color:var(--on-tint-amber); }
+    .kpi-delta.navy { background:var(--tint-navy); color:var(--on-tint-navy); }
+
+    /* ===================== CHART CARDS ===================== */
+    .chart-grid { display:grid; gap:20px; margin-bottom:24px; }
+    .chart-grid.cols-2 { grid-template-columns:repeat(2,1fr); }
+    .chart-grid.cols-3 { grid-template-columns:repeat(3,1fr); }
+    .chart-card { background:var(--surface); border-radius:14px; padding:22px 24px 24px; box-shadow:var(--shadow); position:relative; transition:box-shadow .2s; }
+    .chart-card:hover { box-shadow:var(--shadow-lg); }
+    .chart-card.full { grid-column:1/-1; }
+    .chart-card h3 { font-size:14.5px; font-weight:700; color:var(--text); margin-bottom:4px; padding-left:10px; border-left:3px solid var(--rs-red); padding-right:34px; }
+    .chart-desc { font-size:12px; color:var(--text-2); margin:6px 0 16px 13px; line-height:1.5; padding-right:34px; }
+    /* Chart.js runs with maintainAspectRatio:false, so the *container* owns the
+       height. `.auto` wrappers get an inline height from fitHeight() instead. */
+    .chart-wrap { position:relative; height:280px; }
+    .chart-wrap.tall { height:360px; }
+    .chart-wrap.auto { height:auto; }
+    .chart-wrap canvas { display:block; }
+    .card-dl { position:absolute; top:18px; right:16px; width:28px; height:28px; border-radius:8px; border:1px solid var(--border); background:transparent;
+               color:var(--text-3); font-size:13px; line-height:1; cursor:pointer; opacity:0; transition:opacity .2s,background .2s,color .2s; }
+    .chart-card:hover .card-dl, .card-dl:focus-visible { opacity:1; }
+    .card-dl:hover { background:var(--rs-red); border-color:var(--rs-red); color:#fff; }
+
+    /* ===================== BOXES ===================== */
+    .insight-box { border-radius:12px; padding:16px 20px; margin-bottom:20px; border-left:4px solid; font-size:13.5px; line-height:1.65; }
+    .insight-box.primary { background:var(--tint-red); border-color:var(--rs-red); color:var(--on-tint-red); }
+    .insight-box.navy { background:var(--tint-navy); border-color:var(--rs-navy-soft); color:var(--on-tint-navy); }
+    .insight-box.amber { background:var(--tint-amber); border-color:var(--amber-500); color:var(--on-tint-amber); }
+    .insight-box.teal { background:var(--tint-teal); border-color:var(--teal-500); color:var(--on-tint-teal); }
+    .insight-box.purple { background:var(--tint-purple); border-color:var(--purple-500); color:var(--on-tint-purple); }
+    .insight-box strong { font-weight:700; }
+    .insight-row { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px; }
+
+    .callout-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:24px; }
+    .callout { border-radius:12px; padding:16px; display:flex; gap:12px; align-items:flex-start; }
+    .callout.primary { background:var(--tint-red); } .callout.navy { background:var(--tint-navy); }
+    .callout.amber { background:var(--tint-amber); } .callout.teal { background:var(--tint-teal); } .callout.purple { background:var(--tint-purple); }
+    .callout-icon { font-size:22px; flex-shrink:0; margin-top:2px; }
+    .callout-body h4 { font-size:13.5px; font-weight:700; color:var(--text); }
+    .callout-body p { font-size:12.5px; color:var(--text-2); margin-top:4px; line-height:1.5; }
+
+    .footnote { font-size:11px; color:var(--text-3); margin-top:18px; padding-top:12px; border-top:1px solid var(--border); line-height:1.6; }
+    .page-footer { background:var(--rs-navy-dark); color:rgba(255,255,255,.45); font-size:11.5px; text-align:center; padding:20px 32px; letter-spacing:.3px; border-top:3px solid var(--rs-red); margin-top:40px; line-height:1.9; }
+    .page-footer strong { color:rgba(255,255,255,.8); }
+
+    /* ===================== LOCALITY TRACKER ===================== */
+    .mz-toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:18px; }
+    .mz-search { flex:1; min-width:240px; padding:11px 16px; border:2px solid var(--border); border-radius:10px; font-family:'Inter',sans-serif; font-size:14px; color:var(--text); background:var(--surface); outline:none; transition:border-color .2s; }
+    .mz-search:focus { border-color:var(--rs-red); }
+    .mz-filter { padding:10px 14px; border:2px solid var(--border); border-radius:10px; font-family:'Inter',sans-serif; font-size:13px; color:var(--text); background:var(--surface); cursor:pointer; outline:none; }
+    .mz-filter:focus { border-color:var(--rs-red); }
+    .mz-count { font-size:12.5px; color:var(--text-2); font-weight:600; margin-left:auto; font-variant-numeric:tabular-nums; }
+    .mz-export { padding:10px 16px; border:none; border-radius:10px; background:var(--rs-navy); color:#fff; font-family:'Inter',sans-serif; font-size:12.5px; font-weight:600; cursor:pointer; transition:background .2s; }
+    .mz-export:hover { background:var(--rs-red); }
+
+    .mz-table-wrap { background:var(--surface); border-radius:14px; box-shadow:var(--shadow); overflow:hidden; }
+    .mz-scroll { max-height:640px; overflow:auto; }
+    .mz-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .mz-table th { background:var(--rs-navy); color:rgba(255,255,255,.92); font-weight:600; text-align:left; padding:13px 14px; font-size:11px; text-transform:uppercase; letter-spacing:.5px; cursor:pointer; user-select:none; white-space:nowrap; position:sticky; top:0; z-index:2; }
+    .mz-table th:hover { background:var(--rs-navy-mid); }
+    .mz-table th.num, .mz-table td.num { text-align:center; }
+    .mz-table th .arrow { font-size:9px; opacity:.6; margin-left:3px; }
+    .mz-table td { padding:11px 14px; border-bottom:1px solid var(--border); color:var(--text-2); }
+    .mz-table tbody tr:hover td { background:var(--rs-navy-50); }
+    .mz-table tbody tr:last-child td { border-bottom:none; }
+    .mz-empty { text-align:center; padding:36px 14px; color:var(--text-3); font-size:13px; }
+    .mz-mauza { font-weight:600; color:var(--text); }
+    .mz-tehsil { font-size:11px; color:var(--text-3); text-transform:uppercase; letter-spacing:.4px; }
+    .mz-land { display:inline-block; padding:3px 9px; border-radius:99px; font-size:11px; font-weight:600; background:var(--rs-navy-50); color:var(--text-2); white-space:nowrap; }
+    .mz-frac { font-weight:600; font-variant-numeric:tabular-nums; }
+    .mz-frac .done { color:var(--text); } .mz-frac .tgt { color:var(--text-3); }
+    .mz-bar { height:7px; width:90px; background:var(--track); border-radius:99px; overflow:hidden; display:inline-block; vertical-align:middle; margin-right:8px; }
+    .mz-bar > span { display:block; height:100%; border-radius:99px; }
+    .mz-pct { font-weight:700; font-size:12.5px; font-variant-numeric:tabular-nums; }
+    .badge { display:inline-block; padding:3px 10px; border-radius:99px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-green { background:var(--tint-green); color:var(--on-tint-green); }
+    .badge-amber { background:var(--tint-amber); color:var(--on-tint-amber); }
+    .badge-grey  { background:var(--track);      color:var(--text-3); }
+    .badge-red   { background:var(--tint-red);   color:var(--on-tint-red); }
+
+    .land-prog-head { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--text-2); margin:26px 0 12px; }
+    .land-prog { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:6px; }
+    .land-card { background:var(--surface); border-radius:14px; padding:16px 18px; box-shadow:var(--shadow); }
+    .land-card .lc-bin { font-size:13px; font-weight:700; color:var(--text); }
+    .land-card .lc-frac { margin-top:8px; font-size:20px; font-weight:800; color:var(--text); letter-spacing:-.3px; font-variant-numeric:tabular-nums; }
+    .land-card .lc-frac .lc-tgt { font-size:14px; font-weight:600; color:var(--text-3); }
+    .land-card .lc-track { height:8px; background:var(--track); border-radius:99px; overflow:hidden; margin:12px 0 8px; }
+    .land-card .lc-track > span { display:block; height:100%; border-radius:99px; }
+    .land-card .lc-foot { display:flex; justify-content:space-between; align-items:center; font-size:12px; }
+    .land-card .lc-pct { font-weight:800; font-variant-numeric:tabular-nums; }
+
+    /* ===================== BANNER ===================== */
+    .live-banner { background:linear-gradient(90deg,#241C10 0%,var(--rs-navy-dark) 100%); border-bottom:2px solid var(--amber-500); padding:10px 32px; display:flex; align-items:center; justify-content:center; gap:12px; font-size:12px; color:rgba(255,255,255,.75); letter-spacing:.3px; flex-wrap:wrap; text-align:center; }
+    .live-banner .live-pill { background:var(--amber-500); color:#241C10; font-size:10px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; padding:3px 10px; border-radius:99px; }
+    .live-banner .live-dot { width:8px; height:8px; border-radius:99px; background:var(--amber-400); box-shadow:0 0 0 0 rgba(251,191,36,.6); animation:pulse 2s infinite; }
+    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(251,191,36,.6);} 70%{box-shadow:0 0 0 8px rgba(251,191,36,0);} 100%{box-shadow:0 0 0 0 rgba(251,191,36,0);} }
+
+    /* ===================== PASSWORD GATE ===================== */
+    #auth-gate { position:fixed; inset:0; z-index:9999; background:radial-gradient(1200px 600px at 50% -10%, #39415f 0%, #1E2438 55%, #141827 100%); display:flex; align-items:center; justify-content:center; flex-direction:column; padding:24px; }
+    .auth-card { background:#fff; border-radius:20px; padding:44px 40px; width:100%; max-width:430px; box-shadow:0 24px 80px rgba(0,0,0,.45); text-align:center; }
+    .auth-logo { width:54px; height:54px; background:var(--rs-red); border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:25px; margin:0 auto 20px; box-shadow:0 8px 20px rgba(232,25,44,.3); }
+    .auth-title { font-family:'Playfair Display',serif; font-size:23px; font-weight:700; color:#2D3450; margin-bottom:6px; }
+    .auth-subtitle { font-size:13px; color:#475569; margin-bottom:26px; line-height:1.6; }
+    .auth-label { display:block; text-align:left; font-size:12px; font-weight:600; color:#6B7494; letter-spacing:.5px; text-transform:uppercase; margin-bottom:8px; }
+    .auth-input { width:100%; padding:13px 16px; border:2px solid #e2e8f0; border-radius:10px; font-family:'Inter',sans-serif; font-size:15px; color:#2D3450; background:#fff; outline:none; transition:border-color .2s; letter-spacing:.12em; }
+    .auth-input:focus { border-color:var(--rs-red); }
+    .auth-input.error { border-color:var(--rs-red); background:#FFF5F5; animation:shake .32s; }
+    @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
+    .auth-btn { width:100%; margin-top:18px; padding:14px; background:var(--rs-red); color:white; border:none; border-radius:10px; cursor:pointer; font-family:'Inter',sans-serif; font-size:15px; font-weight:700; letter-spacing:.2px; transition:background .2s,transform .1s; }
+    .auth-btn:hover { background:var(--rs-red-dark); } .auth-btn:active { transform:scale(.98); }
+    .auth-error { margin-top:12px; font-size:13px; color:var(--rs-red-dark); font-weight:600; min-height:20px; }
+    .auth-footer { margin-top:24px; font-size:11.5px; color:rgba(255,255,255,.4); letter-spacing:.3px; text-align:center; }
+    .auth-footer strong { color:rgba(255,255,255,.65); }
+
+    /* ===================== RESPONSIVE ===================== */
+    @media (max-width:1000px) {
+      .chart-grid.cols-2,.chart-grid.cols-3 { grid-template-columns:1fr; }
+      .insight-row { grid-template-columns:1fr; }
+      .main { padding:20px 16px 40px; }
+      .header-top { flex-wrap:wrap; }
+      .header-meta { text-align:left; }
+    }
+    @media (max-width:900px) { .land-prog { grid-template-columns:repeat(2,1fr); } }
+    @media (max-width:640px) {
+      .kpi-grid { grid-template-columns:repeat(2,1fr); }
+      .header-inner { padding:0 16px; }
+      .header-study-title { font-size:17px; }
+      .live-banner { padding:10px 16px; }
+      .card-dl { opacity:1; }
+    }
+    @media print {
+      .header, .live-banner, .nav-tabs, .card-dl, .mz-toolbar, .theme-toggle { display:none !important; }
+      .panel { display:block !important; page-break-before:always; }
+      body { background:#fff; }
+    }
+
+    /* ===================================================================
+       INFLATION PROJECT ADDITIONS  (same tokens / radii / shadows as above)
+       =================================================================== */
+
+    /* ---- control strip: survey toggle, filters, exports ---- */
+    .ctl-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .sample-note { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-top:14px; font-size:12.5px; color:var(--text-2); }
+    .sample-note strong { color:var(--text); }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .chip { display:inline-flex; align-items:center; gap:6px; background:var(--tint-red); color:var(--on-tint-red); font-size:11.5px; font-weight:600; padding:4px 6px 4px 11px; border-radius:99px; border:none; cursor:pointer; font-family:'Inter',sans-serif; }
+    .chip span { width:16px; height:16px; border-radius:99px; background:rgba(0,0,0,.12); display:inline-flex; align-items:center; justify-content:center; font-size:10px; }
+    .chip:hover span { background:var(--rs-red); color:#fff; }
+    .warn-pill { background:var(--tint-amber); color:var(--on-tint-amber); font-weight:600; font-size:11.5px; padding:3px 10px; border-radius:99px; }
+    .nav-tab .sv-tag { font-size:9px; font-weight:800; letter-spacing:.6px; background:rgba(255,255,255,.14); color:rgba(255,255,255,.85); padding:2px 6px; border-radius:99px; margin-left:6px; }
+    .nav-tab.active .sv-tag { background:var(--tint-red); color:var(--on-tint-red); }
+
+    /* ---- survey-specific blocks ---- */
+    body[data-sv="1"] .only-2, body[data-sv="2"] .only-1 { display:none !important; }
+
+    /* ---- loading + empty + error states ---- */
+    #loading { position:fixed; inset:0; z-index:9500; background:var(--bg); display:none; align-items:center; justify-content:center; flex-direction:column; gap:16px; color:var(--text-2); font-size:14px; font-weight:500; }
+    #loading.show { display:flex; }
+    .spinner { width:44px; height:44px; border:4px solid var(--border); border-top-color:var(--rs-red); border-radius:50%; animation:spin .8s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .panel.busy { opacity:.45; pointer-events:none; transition:opacity .15s; }
+    .chart-wrap.is-empty canvas { display:none; }
+    .empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; height:100%; min-height:170px; color:var(--text-3); font-size:13px; text-align:center; border:1.5px dashed var(--border); border-radius:12px; padding:16px; }
+    .empty-state .es-ico { font-size:26px; opacity:.8; }
+    .empty-state b { color:var(--text-2); font-weight:600; }
+    .banner-card { border-radius:14px; padding:22px 24px; margin-bottom:24px; background:var(--tint-amber); color:var(--on-tint-amber); border-left:4px solid var(--amber-500); font-size:14px; line-height:1.65; }
+    .banner-card h4 { font-size:15px; margin-bottom:4px; }
+    .banner-card.err { background:var(--tint-red); color:var(--on-tint-red); border-color:var(--rs-red); }
+
+    /* ---- tables (shares .mz-* look) ---- */
+    .tbl-block { margin-bottom:30px; }
+    .tbl-title { font-size:15px; font-weight:700; color:var(--text); margin:6px 0 4px; padding-left:10px; border-left:3px solid var(--rs-red); }
+    .tbl-desc { font-size:12.5px; color:var(--text-2); margin:0 0 14px 13px; }
+    .mz-table td.num, .mz-table th.num { text-align:right; }
+    .mz-table tr.hl td { background:var(--rs-navy-50); font-weight:600; color:var(--text); }
+
+    .how-to { background:var(--tint-amber); color:var(--on-tint-amber); border-radius:10px; padding:10px 14px; font-size:12.5px; line-height:1.6; margin:0 0 12px; }
+    .how-to b { font-weight:700; }
+    .print-img { display:none; }
+    .print-only { display:none; }
+    @media (max-width:1000px) { .btn.filters-toggle { display:inline-block; } }
+    @media (max-width:640px) {
+      .ctl-actions { width:100%; }
+      .mz-search { min-width:100%; }
+    }
+    @media print {
+      .print-only { display:block !important; padding:0 0 14px; font-size:12px; color:#334155; }
+      body.print-all .panel { display:block !important; }
+      .chart-card, .kpi-card, .land-card { break-inside:avoid; box-shadow:none; border:1px solid #e2e8f0; }
+      .mz-scroll { max-height:none !important; overflow:visible !important; }
+      .page-footer { margin-top:10px; }
+      .only-1, .only-2 { display:none; }
+      body[data-sv="1"] .only-1, body[data-sv="2"] .only-2 { display:block; }
+      * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      @page { size:A4 landscape; margin:10mm; }
+      body { background:#fff; }
+      .panel { page-break-before:always; }
+      #panel-overview { page-break-before:avoid; }
+      html, body { zoom:.74; }
+      body.print-all .panel.print-skip { display:none !important; }
+      .chart-grid.cols-2 { grid-template-columns:repeat(2,1fr) !important; }
+      .chart-grid.cols-3 { grid-template-columns:repeat(3,1fr) !important; }
+      .kpi-grid { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)) !important; gap:10px; margin-bottom:14px; }
+      .land-prog { grid-template-columns:repeat(2,1fr) !important; }
+      .chart-grid { gap:12px; margin-bottom:12px; }
+      .chart-wrap { height:240px; } .chart-wrap.tall { height:300px; }
+      .chart-card, .kpi-card, .land-card, .tbl-block, .banner-card { break-inside:avoid; page-break-inside:avoid; }
+      .section-header { break-after:avoid; }
+      .chart-wrap canvas { display:none !important; }
+      .print-img { display:block !important; width:100%; height:100%; object-fit:contain; }
+      .chart-wrap { overflow:visible; }
+      .print-head-title { display:flex; align-items:center; justify-content:space-between; background:#1E2438; color:#fff; padding:12px 18px; border-radius:10px; border-bottom:4px solid #E8192C; margin-bottom:10px; }
+      .print-head-title b { font-family:'Playfair Display',serif; font-size:20px; }
+      .print-head-title span { font-size:11px; opacity:.85; }
+    }
+
+      /* ===================== PROJECT ADDITIONS ===================== */
+    .filters { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; background:var(--surface); border-radius:14px; box-shadow:var(--shadow); padding:14px 18px; margin-bottom:22px; }
+    .filter { display:flex; flex-direction:column; gap:5px; min-width:190px; }
+    .filter label { font-size:10.5px; font-weight:700; letter-spacing:.7px; text-transform:uppercase; color:var(--text-2); }
+    .btn { padding:10px 16px; border:none; border-radius:10px; background:var(--rs-navy); color:#fff; font:600 12.5px 'Inter',sans-serif; cursor:pointer; }
+    .btn:hover { background:var(--rs-red); }
+    .btn.ghost { background:transparent; color:var(--text); border:2px solid var(--border); }
+    .btn.ghost:hover { border-color:var(--rs-red); background:transparent; }
+    .filter-note { margin-left:auto; font-size:12.5px; color:var(--text-2); font-weight:600; align-self:center; }
+    .kpi-grid { grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); }
+    @media (max-width:640px){ .kpi-grid{grid-template-columns:repeat(2,1fr);} }
+    .kpi-sub { font-size:12px; color:var(--text-2); margin-top:6px; position:relative; z-index:1; }
+    .meter { height:7px; background:var(--track); border-radius:99px; overflow:hidden; margin-top:10px; position:relative; z-index:1; }
+    .meter > span { display:block; height:100%; background:var(--series-1); border-radius:99px; }
+    .mz-table td.num { font-variant-numeric:tabular-nums; }
+    .mz-table tr.click { cursor:pointer; }
+    .mz-table tr.detail td { background:var(--rs-navy-50); }
+    .lessons { display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:8px; margin:6px 0; }
+    .les-box { border-radius:10px; padding:8px 10px; font-size:11.5px; line-height:1.45; background:var(--surface); border:1px solid var(--border); color:var(--text-2); }
+    .les-box b { display:block; color:var(--text); }
+    .les-box.held { background:var(--tint-green); border-color:transparent; color:var(--on-tint-green); } .les-box.held b { color:var(--on-tint-green); }
+    .les-box.due { background:var(--tint-amber); border-color:transparent; color:var(--on-tint-amber); } .les-box.due b { color:var(--on-tint-amber); }
+    .les-box.none { border-style:dashed; color:var(--text-3); }
+    .les-box.seen { box-shadow:0 0 0 2px var(--series-1) inset; }
+    .legend-row { display:flex; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-2); margin:0 0 14px; }
+    .visit-head { display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+    .facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin:12px 0; }
+    .fact { background:var(--rs-navy-50); border-radius:10px; padding:10px 12px; font-size:13px; color:var(--text); font-weight:600; }
+    .fact span { display:block; font-size:10.5px; text-transform:uppercase; letter-spacing:.5px; color:var(--text-2); margin-bottom:3px; }
+    .comment { unicode-bidi:plaintext; white-space:pre-wrap; background:var(--tint-amber); color:var(--on-tint-amber); border-radius:10px; padding:12px 14px; font-size:13px; line-height:1.6; margin:10px 0; }
+    .flaglist { margin:6px 0 0 18px; font-size:13px; line-height:1.7; color:var(--text-2); }
+    details summary { cursor:pointer; font-weight:600; font-size:13px; color:var(--text); margin-top:8px; }
+    details .mz-scroll { max-height:460px; margin-top:10px; }
+    .pager { margin-bottom:20px; }
+    .empty { padding:34px; text-align:center; color:var(--text-3); font-size:13px; }
+    #site-content .chart-card { margin-bottom:0; }
+    .card-block { margin-bottom:22px; }
+    @media (max-width:640px){ .header{position:static;} .filter{min-width:100%;} .filter-note{margin-left:0;} }
+    @media print { .filters{display:none !important;} }
+  </style>
+</head>
+<body>
+<div id="auth-gate">
+  <div class="auth-card">
+    <div class="auth-logo">📚</div>
+    <div class="auth-title">Madrassah Project</div>
+    <div class="auth-subtitle">Classroom Monitoring dashboard.<br>Access is restricted. Please enter the password provided by Research Solutions.</div>
+    <label class="auth-label" for="auth-pw">Access Password</label>
+    <input id="auth-pw" class="auth-input" type="password" placeholder="Enter password" autocomplete="current-password" onkeydown="if(event.key==='Enter') unlock()">
+    <button class="auth-btn" id="auth-btn" onclick="unlock()">Open Dashboard →</button>
+    <div class="auth-error" id="auth-error"></div>
+  </div>
+  <div class="auth-footer"><strong>Research Solutions</strong> &nbsp;·&nbsp; Madrassah Project &nbsp;·&nbsp; www.rs.org.pk</div>
+</div>
+
+<div id="site-content" style="display:none">
+<div class="header"><div class="header-inner">
+  <div class="header-top">
+    <div class="header-logo-wrap">
+      <img src="https://www.rs.org.pk/wp-content/uploads/2021/05/RS-Logo-White.png" alt="Research Solutions"
+           onerror="this.outerHTML='<div style=&quot;font-size:17px;font-weight:800;color:#fff&quot;>Research Solutions</div>'">
+    </div>
+    <div class="header-study">
+      <div class="header-study-title">Madrassah Project</div>
+      <div class="header-study-sub">Classroom Monitoring &amp; Course Delivery</div>
+    </div>
+    <div class="header-meta">
+      <strong>Pakistan · 150 Madrassas</strong><br><span id="meta-line"></span><br>
+      <button class="theme-toggle" onclick="toggleTheme()">🌓 Light / Dark</button>
+    </div>
+  </div>
+  <nav class="nav-tabs" id="tabs"></nav>
+</div></div>
+
+<div class="main">
+  <div class="filters">
+    <div class="filter"><label for="f-cluster">Cluster</label><select class="mz-filter" id="f-cluster"></select></div>
+    <div class="filter"><label for="f-district">District</label><select class="mz-filter" id="f-district"></select></div>
+    <div class="filter"><label for="f-arm">Course (treatment)</label><select class="mz-filter" id="f-arm"></select></div>
+    <button class="btn ghost" onclick="resetFilters()">↺ Reset</button>
+    <button class="btn ghost" onclick="window.print()">🖨 PDF</button>
+    <div class="filter-note" id="f-note"></div>
+  </div>
+  <div id="view"></div>
+</div>
+<div class="page-footer"><strong>Research Solutions</strong> · Madrassah Project · Confidential — for authorised project staff only<br><span id="foot-line"></span></div>
+</div>
+
+<script>
+const ENC = __PAYLOAD__;
+let DB=null, TAB='overview', F={cluster:'',district:'',arm:''}, M=[], V=[], CHARTS=[], OPEN=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CV=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pct=(a,b)=>b?Math.round(1000*a/b)/10:null;
+const P=(a,b)=>b?pct(a,b)+'%':'—';
+const sum=a=>a.reduce((s,x)=>s+x,0);
+const uniq=a=>[...new Set(a)].sort();
+const fmtD=s=>s?new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
+const addDays=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+const MARK={1:'Done',2:'Partly done',3:'Not done',4:'Not observed'};
+const markColor=()=>({1:'#16A34A',2:'#F59E0B',3:'#DC2626',4:CV('--text-3'),0:CV('--muted-fill')});
+
+/* ---------- password ---------- */
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function unlock(saved){
+  const input=$('auth-pw'), err=$('auth-error'), pw=typeof saved==='string'?saved:input.value;
+  if(!pw){err.textContent='Please enter the password.';return;}
+  if(!(window.crypto&&crypto.subtle)){err.textContent='Please open this page with https:// to unlock it.';return;}
+  $('auth-btn').disabled=true; err.textContent='Unlocking…';
+  try{
+    const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(ENC.salt),iterations:ENC.it,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
+    DB=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(ENC.iv)},key,b64(ENC.ct))));
+  }catch(e){
+    $('auth-btn').disabled=false; err.textContent='Incorrect password. Please try again.';
+    input.value=''; input.classList.add('error'); setTimeout(()=>input.classList.remove('error'),400);
+    try{sessionStorage.removeItem('mp_pw')}catch(_){}
+    return;
+  }
+  try{sessionStorage.setItem('mp_pw',pw)}catch(_){}
+  $('auth-gate').style.display='none'; $('site-content').style.display='block'; boot();
+}
+window.addEventListener('DOMContentLoaded',()=>{let p=null;try{p=sessionStorage.getItem('mp_pw')}catch(_){} if(p)unlock(p);});
+function toggleTheme(){const t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);if(DB)render();}
+
+/* ---------- boot & filters ---------- */
+const TABS=[['overview','📊 Overview'],['schedule','🗓️ Class Schedule'],['classroom','🏫 Classroom Monitoring'],['madrassas','🕌 Madrassa Tracker'],['team','👥 Monitors'],['quality','🔎 Data Quality']];
+function boot(){
+  Chart.register(ChartDataLabels);
+  $('tabs').innerHTML=TABS.map(([k,l])=>`<button class="nav-tab" data-t="${k}">${l}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;OPEN=null;render();window.scrollTo(0,0);});
+  ['cluster','district','arm'].forEach(k=>$('f-'+k).onchange=e=>{F[k]=e.target.value;if(k==='cluster')F.district='';OPEN=null;render();});
+  $('meta-line').innerHTML='Updated: <strong>'+esc(DB.meta.generated)+'</strong>';
+  $('foot-line').textContent=`Class schedule updated ${fmtD(DB.meta.scheduleUpdated)} · Latest monitoring submission ${fmtD(DB.meta.lastSubmission)}`;
+  render();
+}
+function resetFilters(){F={cluster:'',district:'',arm:''};OPEN=null;render();}
+function fillSelect(id,opts,val,all){$(id).innerHTML=`<option value="">${all}</option>`+opts.map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join('');}
+function applyFilters(){
+  const A=DB.madrassas;
+  fillSelect('f-cluster',uniq(A.map(m=>m.cluster)),F.cluster,'All clusters');
+  fillSelect('f-district',uniq(A.filter(m=>!F.cluster||m.cluster===F.cluster).map(m=>m.district)),F.district,'All districts');
+  fillSelect('f-arm',uniq(A.map(m=>m.armLabel)),F.arm,'Both courses');
+  M=A.filter(m=>(!F.cluster||m.cluster===F.cluster)&&(!F.district||m.district===F.district)&&(!F.arm||m.armLabel===F.arm));
+  const ids=new Set(M.map(m=>m.id)), filtered=F.cluster||F.district||F.arm;
+  V=DB.visits.filter(v=>ids.has(v.id)||(!filtered));
+  $('f-note').textContent=`Showing ${M.length} of ${A.length} madrassas (${P(M.length,A.length)})`;
+}
+
+/* ---------- calculations ---------- */
+function sched(list){
+  const r={total:0,dated:0,held:0,due:0,heldDue:0,unmarked:0,upcoming:0,awaiting:0,nodate:0};
+  list.forEach(m=>m.lessons.forEach(([d,h])=>{
+    r.total++; if(h)r.held++;
+    if(!d){r.nodate++;return;}
+    r.dated++;
+    if(d<asOf()){r.due++; if(h)r.heldDue++; else r.unmarked++;} else if(!h){ if(d<DB.meta.today)r.awaiting++; else r.upcoming++; }
+  }));
+  return r;
+}
+const asOf=()=>DB.meta.scheduleUpdated<DB.meta.today?DB.meta.scheduleUpdated:DB.meta.today;
+const observed=vs=>vs.filter(v=>v.status===1||v.status===2);
+function marksCount(vs){const c={1:0,2:0,3:0,4:0};vs.forEach(v=>v.marks.forEach(x=>{if(c[x]!==undefined)c[x]++}));c.all=c[1]+c[2]+c[3]+c[4];c.seen=c[1]+c[2]+c[3];return c;}
+const yes=(vs,k)=>{const b=vs.filter(v=>v[k]===0||v[k]===1);return [b.filter(v=>v[k]===1).length,b.length];};
+const attendance=vs=>{const b=vs.filter(v=>v.students!=null&&v.enrolled);return [sum(b.map(v=>v.students)),sum(b.map(v=>v.enrolled))];};
+const timeShare=vs=>{const b=vs.filter(v=>v.stay!=null&&v.planned);return [sum(b.map(v=>Math.min(v.stay,v.planned))),sum(b.map(v=>v.planned))];};
+const mad=id=>DB.madrassas.find(m=>m.id===id)||{name:'Unknown madrassa',district:'—',cluster:'—',armLabel:'—',trainer:'—'};
+const groupBy=(list,key)=>uniq(list.map(x=>x[key])).map(k=>[k,list.filter(x=>x[key]===k)]);
+
+/* ---------- html helpers ---------- */
+const head=(eyebrow,title,text)=>`<div class="section-header"><div class="section-header-accent"></div><div><div class="eyebrow">${eyebrow}</div><h2>${title}</h2><p>${text}</p></div></div>`;
+function kpi(cls,icon,value,label,sub,meter){return `<div class="kpi-card ${cls}"><div class="kpi-icon">${icon}</div><div class="kpi-value">${value}</div><div class="kpi-label">${label}</div><div class="kpi-sub">${sub}</div>${meter!=null?`<div class="meter"><span style="width:${Math.min(100,meter)}%"></span></div>`:''}</div>`;}
+const kpis=a=>`<div class="kpi-grid">${a.join('')}</div>`;
+const card=(id,title,desc,h)=>`<div class="chart-card"><h3>${title}</h3><div class="chart-desc">${desc}</div><div class="chart-wrap" style="height:${h||280}px"><canvas id="${id}"></canvas></div></div>`;
+const grid=(cards,cols)=>`<div class="chart-grid ${cols?'cols-'+cols:''}">${cards.join('')}</div>`;
+function table(cols,rows,empty){
+  if(!rows.length)return `<div class="mz-table-wrap card-block"><div class="empty">${empty||'No records for this selection.'}</div></div>`;
+  return `<div class="mz-table-wrap card-block"><div class="mz-scroll"><table class="mz-table"><thead><tr>${cols.map(c=>`<th class="${c[1]||''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td class="${cols[i][1]||''}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+const badge=(p,good,mid)=>p==null?'<span class="badge badge-grey">—</span>':`<span class="badge ${p>=(good??80)?'badge-green':p>=(mid??50)?'badge-amber':'badge-red'}">${p}%</span>`;
+const noVisits='<div class="insight-box amber">No classroom monitoring visit has been submitted for this selection yet.</div>';
+function exportCSV(name,rows){
+  const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download=name;a.click();
+}
+
+/* ---------- charts (every value shown as %) ---------- */
+function chart(id,cfg){const el=$(id);if(el)CHARTS.push(new Chart(el,cfg));}
+function opts(extra){
+  const txt=CV('--text-2'),g=CV('--grid');
+  return Object.assign({responsive:true,maintainAspectRatio:false,animation:{duration:300},
+    plugins:{legend:{display:false,labels:{color:txt,boxWidth:12}},datalabels:{display:false},tooltip:{backgroundColor:'rgba(30,36,56,.95)',padding:10}},
+    scales:{x:{ticks:{color:txt},grid:{color:g}},y:{ticks:{color:txt},grid:{color:g}}}},extra);
+}
+/* single series % bar; items = [label, numerator, denominator] */
+function pctBar(id,items,horizontal,unit){
+  const o=opts({indexAxis:horizontal?'y':'x',layout:{padding:{right:horizontal?48:0,top:horizontal?0:20}}});
+  const val=horizontal?'x':'y', cat=horizontal?'y':'x';
+  Object.assign(o.scales[val],{min:0,max:100});o.scales[val].ticks.callback=v=>v+'%';o.scales[cat].grid={display:false};o.scales[cat].ticks.autoSkip=false;
+  o.plugins.datalabels={display:true,anchor:'end',align:'end',offset:1,clamp:true,color:CV('--text'),font:{size:11,weight:'600'},formatter:v=>v==null?'—':v+'%'};
+  o.plugins.tooltip.callbacks={label:c=>{const it=items[c.dataIndex];return `${P(it[1],it[2])}  (${it[1]} of ${it[2]} ${unit||''})`;}};
+  chart(id,{type:'bar',data:{labels:items.map(i=>i[0]),datasets:[{data:items.map(i=>pct(i[1],i[2])??0),backgroundColor:CV('--series-1'),borderRadius:4,maxBarThickness:26}]},options:o});
+}
+/* 100% stacked bar; rows=[label,{code:count}], series=[[code,name,color]] */
+function stack(id,rows,series){
+  const o=opts({indexAxis:'y'});
+  o.scales.x.stacked=o.scales.y.stacked=true;Object.assign(o.scales.x,{min:0,max:100});o.scales.x.ticks.callback=v=>v+'%';o.scales.y.grid={display:false};o.scales.y.ticks.autoSkip=false;
+  o.plugins.legend.display=true;o.plugins.legend.position='bottom';
+  const tot=r=>sum(series.map(s=>r[1][s[0]]||0));
+  o.plugins.datalabels={display:c=>c.dataset.data[c.dataIndex]>=8,color:'#fff',font:{size:11,weight:'700'},formatter:v=>Math.round(v)+'%'};
+  o.plugins.tooltip.callbacks={label:c=>{const r=rows[c.dataIndex],s=series[c.datasetIndex];return `${s[1]}: ${P(r[1][s[0]]||0,tot(r))} (${r[1][s[0]]||0} of ${tot(r)})`;}};
+  chart(id,{type:'bar',data:{labels:rows.map(r=>r[0]),datasets:series.map(s=>({label:s[1],backgroundColor:s[2],borderColor:CV('--surface'),borderWidth:{right:2},maxBarThickness:30,data:rows.map(r=>pct(r[1][s[0]]||0,tot(r))??0)}))},options:o});
+}
+const markSeries=()=>[1,2,3,4].map(k=>[k,MARK[k],markColor()[k]]);
+const lessonItems=()=>Array.from({length:DB.meta.lessons},(_,i)=>['L'+(i+1),M.filter(m=>m.lessons[i][1]).length,M.length]);
+const groupHeld=key=>groupBy(M,key).map(([k,l])=>{const s=sched(l);return [k,s.held,s.total];}).sort((a,b)=>b[1]/b[2]-a[1]/a[2]);
+
+/* ---------- views ---------- */
+const VIEWS={
+overview(){
+  const s=sched(M), ob=observed(V), c=marksCount(ob), seenM=new Set(ob.map(v=>v.id)).size;
+  const started=M.filter(m=>m.lessons.some(l=>l[1])).length;
+  const [a1,a2]=attendance(ob),[e1,e2]=yes(ob,'engaged');
+  const html=head('Section 01','Project at a Glance','Delivery of the 12-lesson course across the sampled madrassas and the results of classroom monitoring visits. All figures follow the filters above. Hover on any bar to see the underlying counts.')
+  +kpis([
+    kpi('', '📘', P(s.held,s.total),'Course completion',`${s.held} of ${s.total} planned classes held`,pct(s.held,s.total)),
+    kpi('teal','⏱️',P(s.heldDue,s.due),'Classes held vs due to date',`${s.heldDue} of ${s.due} classes dated before the last schedule update (${fmtD(asOf())})`,pct(s.heldDue,s.due)),
+    kpi('navy','🕌',P(started,M.length),'Madrassas started',`${started} of ${M.length} madrassas held at least one class`,pct(started,M.length)),
+    kpi('purple','👁️',P(seenM,M.length),'Madrassas monitored',`${seenM} of ${M.length} · ${ob.length} classroom visit(s)`,pct(seenM,M.length)),
+    kpi('green','✅',P(c[1],c.seen),'Timetable activities fully done',c.seen?`${c[1]} of ${c.seen} observed activities`:'No visits yet',pct(c[1],c.seen)),
+    kpi('amber','🧑‍🎓',P(a1,a2),'Student attendance at visits',a2?`${a1} present of ${a2} enrolled`:'No visits yet',pct(a1,a2)),
+    kpi('', '🙋',P(e1,e2),'Classes with engaged students',e2?`${e1} of ${e2} observed classes`:'No visits yet',pct(e1,e2)),
+    kpi('navy','⏳',P(...timeShare(ob)),'Planned class time covered',ob.length?'Class start to monitor departure':'No visits yet',pct(...timeShare(ob)))])
+  +grid([card('c1','Course completion by lesson','% of madrassas that have held each lesson',300),card('c2','Course completion by cluster and course','% of planned classes held',300)],2)
+  +grid([card('c3','Course completion by district','% of planned classes held',460),card('c4','Timetable adherence in monitored classes','% of timetable activities, by result',460)],2)
+  +'<div class="footnote">“Class held” follows the class schedule workbook (cells marked green). “Not observed” activities are excluded from the “fully done” percentage but shown in the adherence chart.</div>';
+  return [html,()=>{
+    pctBar('c1',lessonItems(),false,'madrassas');
+    pctBar('c2',[...groupHeld('cluster'),...groupHeld('armLabel')],true,'classes');
+    pctBar('c3',groupHeld('district'),true,'classes');
+    if(c.all)stack('c4',[['All visits',marksCount(ob)],...['Tolerance','Care for Environment'].map(a=>[a,marksCount(ob.filter(v=>mad(v.id).armLabel===a))]).filter(r=>r[1].all)],markSeries());
+    else $('c4').parentElement.innerHTML='<div class="empty">No monitored classes for this selection yet.</div>';
+  }];
+},
+schedule(){
+  const s=sched(M), t=DB.meta.today, end=addDays(t,7);
+  const next=[];M.forEach(m=>m.lessons.forEach(([d,h,tm],i)=>{if(d&&!h&&d>=t&&d<end)next.push([d,tm,m,i+1]);}));
+  next.sort((a,b)=>a[0].localeCompare(b[0])||a[2].id.localeCompare(b[2].id));
+  const dayMap={};M.forEach(m=>m.lessons.forEach(([d,h])=>{if(d){dayMap[d]=dayMap[d]||[0,0];dayMap[d][0]++;dayMap[d][1]+=h;}}));
+  const weeks={};Object.entries(dayMap).forEach(([d,[n,h]])=>{if(d>=asOf())return;const x=new Date(d+'T12:00:00Z');const mon=addDays(d,-((x.getUTCDay()+6)%7));weeks[mon]=weeks[mon]||[0,0];weeks[mon][0]+=n;weeks[mon][1]+=h;});
+  const trainers=groupBy(M,'trainer').map(([k,l])=>{const x=sched(l);return {k,l,x};}).sort((a,b)=>(pct(a.x.heldDue,a.x.due)??0)-(pct(b.x.heldDue,b.x.due)??0));
+  const html=head('Section 02','Class Schedule & Delivery','Planned, held and upcoming classes from the class schedule workbook.')
+  +kpis([
+    kpi('','✅',P(s.held,s.total),'Held',`${s.held} of ${s.total} planned classes`,pct(s.held,s.total)),
+    kpi('amber','❔',P(s.unmarked,s.due),'Date passed, not marked held',`${s.unmarked} of ${s.due} due classes · verify`,pct(s.unmarked,s.due)),
+    kpi('purple','🔄',P(s.awaiting,s.total),'Awaiting schedule update',`${s.awaiting} of ${s.total} classes dated since the last update`,pct(s.awaiting,s.total)),
+    kpi('teal','🗓️',P(s.upcoming,s.total),'Upcoming',`${s.upcoming} of ${s.total} classes`,pct(s.upcoming,s.total)),
+    kpi('navy','✏️',P(s.nodate,s.total),'Date not yet provided',`${s.nodate} of ${s.total} classes`,pct(s.nodate,s.total))])
+  +`<div class="insight-box navy">The schedule workbook was last updated on <strong>${fmtD(DB.meta.scheduleUpdated)}</strong>; the latest class marked held is dated <strong>${fmtD(DB.meta.lastHeld)}</strong>. Classes dated on or after the update are shown as awaiting update, not as missed.</div>`
+  +grid([card('s1','Weekly delivery','% of classes due in each week (week starting Monday) that are marked held',280)])
+  +'<div class="land-prog-head">Trainer-wise delivery (lowest first)</div>'
+  +table([['Trainer'],['District'],['Course'],['Madrassas','num'],['Course completion','num'],['Held vs due','num'],['Not marked held','num']],
+    trainers.map(r=>[`<span class="mz-mauza">${esc(r.k)}</span>`,esc(uniq(r.l.map(m=>m.district)).join(', ')),esc(uniq(r.l.map(m=>m.armLabel)).join(', ')),r.l.length,P(r.x.held,r.x.total),badge(pct(r.x.heldDue,r.x.due),85,65),P(r.x.unmarked,r.x.due)]))
+  +`<div class="land-prog-head">Classes scheduled in the next 7 days (${next.length})</div>`
+  +`<div class="mz-toolbar"><button class="btn" id="x-next">⬇ Export list</button></div>`
+  +table([['Date'],['Time'],['ID'],['Madrassa'],['District'],['Trainer'],['Lesson','num']],next.map(([d,tm,m,l])=>[fmtD(d),tm||'Not provided',m.id,esc(m.name),esc(m.district),esc(m.trainer),l]),'No classes scheduled in the next 7 days.');
+  return [html,()=>{
+    const w=Object.keys(weeks).sort();pctBar('s1',w.map(k=>[new Date(k+'T12:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short'}),weeks[k][1],weeks[k][0]]),false,'classes');
+    $('x-next').onclick=()=>exportCSV('upcoming_classes.csv',[['Date','Time','ID','Madrassa','District','Trainer','Lesson'],...next.map(([d,tm,m,l])=>[d,tm,m.id,m.name,m.district,m.trainer,l])]);
+  }];
+},
+classroom(){
+  const ob=observed(V), c=marksCount(ob);
+  const [e1,e2]=yes(ob,'engaged'),[g1,g2]=yes(ob,'misgivings'),[a1,a2]=attendance(ob),[t1,t2]=timeShare(ob),[b1,b2]=yes(ob,'arrivedBefore');
+  const st=ob.filter(v=>v.startObs).length;
+  let html=head('Section 03','Classroom Monitoring Results','What monitors saw inside the classroom: timetable adherence, attendance, engagement, language and theme, followed by a full record of every visit.');
+  if(!V.length)return [html+noVisits,()=>{}];
+  html+=kpis([
+    kpi('purple','📝',P(ob.length,V.length),'Visits completed or partly completed',`${ob.length} of ${V.length} submissions`,pct(ob.length,V.length)),
+    kpi('green','✅',P(c[1],c.seen),'Activities fully done',`${c[1]} of ${c.seen} observed activities`,pct(c[1],c.seen)),
+    kpi('amber','🧑‍🎓',P(a1,a2),'Student attendance',`${a1} of ${a2} enrolled students`,pct(a1,a2)),
+    kpi('','🙋',P(e1,e2),'Students engaged',`${e1} of ${e2} classes`,pct(e1,e2)),
+    kpi('navy','⚠️',P(g1,g2),'Teacher expressed reservations',`${g1} of ${g2} classes, about the benefit of Sufi poetry`,pct(g1,g2)),
+    kpi('teal','🚪',P(b1,b2),'Monitor arrived before class start',`${b1} of ${b2} visits`,pct(b1,b2)),
+    kpi('','⏳',P(t1,t2),'Planned class time covered',`Class start to monitor departure: ${t1} of ${t2} planned minutes`,pct(t1,t2)),
+    kpi('','✖️',P(c[3],c.seen),'Activities not done',`${c[3]} of ${c.seen} observed activities`,pct(c[3],c.seen))]);
+  const langs=['English','Urdu','Punjabi','Saraiki'];ob.forEach(v=>v.langs.forEach(l=>{if(!langs.includes(l))langs.push(l)}));
+  const themes=['Environment','Tolerance','Both','Neither','Unable to assess'];
+  html+=grid([card('k1','Language of instruction','% of observed classes using each language (more than one possible)',260),card('k2','Main theme of the poetry taught','% of observed classes',260)],2)
+  +grid([card('k3','Timetable adherence by lesson','% of activities by result, for each monitored course and lesson',Math.max(200,90+46*new Set(ob.map(v=>mad(v.id).armLabel+v.lesson)).size))])
+  +'<div class="land-prog-head">Visit-by-visit record</div>';
+  const col=markColor();
+  html+=V.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(v=>{
+    const m=mad(v.id), acts=DB.activities[(m.arm||'')+'-'+v.lesson]||[], k=marksCount([v]);
+    const fact=(l,x)=>`<div class="fact"><span>${l}</span>${x}</div>`;
+    const yn=x=>x===1?'Yes':x===0?'No':'—';
+    return `<div class="chart-card card-block"><div class="visit-head"><div><h3>${esc(v.id)} · ${esc(m.name)}</h3><div class="chart-desc">${esc(m.district)} · ${esc(m.armLabel)} · Lesson ${v.lesson??'—'} · Trainer: ${esc(m.trainer)} · Monitor: ${esc(v.monitor)} · ${fmtD(v.date)}</div></div>
+      <div><span class="badge ${v.status===1?'badge-green':'badge-amber'}">${esc(v.statusLabel)}</span> ${v.flags.length?`<span class="badge badge-amber">${v.flags.length} to verify</span>`:''}</div></div>
+      <div class="facts">${fact('Monitor arrival',v.arrive||'—')}${fact('Class start',v.start||'Not observed')}${fact('Monitor departure',v.leave||'—')}${fact('Planned time covered',v.stay!=null&&v.planned?P(Math.min(v.stay,v.planned),v.planned)+` (${v.stay} of ${v.planned} min)`:'—')}${fact('Attendance',v.students!=null&&v.enrolled?P(v.students,v.enrolled)+` (${v.students} of ${v.enrolled})`:'—')}${fact('Language',esc(v.langs.join(', ')||'—'))}${fact('Students engaged',yn(v.engaged))}${fact('Poetry theme',esc(v.theme||'—'))}${fact('Teacher reservations',yn(v.misgivings))}${fact('Activities fully done',P(k[1],k.seen))}</div>
+      ${v.comment?`<div class="comment"><b>Monitor’s comments</b>\n${esc(v.comment.replace(/\s+\.?(?=\d\s*[-)]\s)/g,'\n'))}</div>`:''}
+      ${v.flags.length?`<details open><summary>Items to verify</summary><ul class="flaglist">${v.flags.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></details>`:''}
+      <details><summary>Activity-by-activity timetable checklist (${acts.length})</summary>${table([['Minutes'],['Planned activity'],['Result','num']],acts.map((a,i)=>[a[0]!=null?a[0]+'–'+a[1]:'—',esc(a[2]),`<span style="display:inline-block;width:9px;height:9px;border-radius:9px;background:${col[v.marks[i]||0]};margin-right:6px"></span>${MARK[v.marks[i]]||'Not recorded'}`]))}</details></div>`;
+  }).join('');
+  return [html,()=>{
+    pctBar('k1',langs.map(l=>[l,ob.filter(v=>v.langs.includes(l)).length,ob.length]),true,'classes');
+    const tb=ob.filter(v=>v.theme);pctBar('k2',themes.map(t=>[t,tb.filter(v=>v.theme===t).length,tb.length]),true,'classes');
+    const g={};ob.forEach(v=>{const k=mad(v.id).armLabel+' · L'+v.lesson;(g[k]=g[k]||[]).push(v)});
+    stack('k3',Object.keys(g).sort().map(k=>[k,marksCount(g[k])]),markSeries());
+  }];
+},
+madrassas(){
+  const html=head('Section 04','Madrassa Tracker','One row per madrassa. Search or sort, then click a row to see all 12 lessons with their dates and status.')
+  +`<div class="mz-toolbar"><input class="mz-search" id="q" placeholder="Search by ID, madrassa, trainer or district…"><select class="mz-filter" id="q-st"><option value="">All madrassas</option><option value="behind">Has classes not marked held</option><option value="mon">Monitored</option><option value="unmon">Not yet monitored</option><option value="nodate">Has lessons without a date</option></select><button class="btn" id="x-m">⬇ Export</button><span class="mz-count" id="q-n"></span></div>
+  <div class="legend-row"><span class="badge badge-green">Held</span><span class="badge badge-amber">Date passed, not marked held</span><span class="badge badge-grey">Upcoming / awaiting update / no date</span><span>Blue outline = lesson visited by a monitor</span></div><div id="m-table"></div>`;
+  return [html,()=>{
+    let sort=['id',1];
+    const rows=M.map(m=>{const s=sched([m]),vs=observed(V.filter(v=>v.id===m.id)),c=marksCount(vs),nx=m.lessons.map(l=>l[0]&&!l[1]&&l[0]>=DB.meta.today?l[0]:null).filter(Boolean).sort()[0];
+      return {m,s,vs,id:m.id,name:m.name,district:m.district,arm:m.armLabel,done:pct(s.held,s.total),due:pct(s.heldDue,s.due),next:nx||'',visits:vs.length,adh:pct(c[1],c.seen)};});
+    const cols=[['id','ID'],['name','Madrassa'],['district','District'],['arm','Course'],['done','Completion','num'],['due','Held vs due','num'],['next','Next class','num'],['visits','Visits','num'],['adh','Activities done','num']];
+    let shown=rows;
+    function draw(){
+      const q=$('q').value.toLowerCase(),st=$('q-st').value;
+      shown=rows.filter(r=>(!q||[r.id,r.name,r.district,r.m.trainer].join(' ').toLowerCase().includes(q))&&(!st||(st==='behind'&&r.s.unmarked)||(st==='mon'&&r.visits)||(st==='unmon'&&!r.visits)||(st==='nodate'&&r.s.nodate)));
+      shown.sort((a,b)=>{const x=a[sort[0]]??-1,y=b[sort[0]]??-1;return (x>y?1:x<y?-1:0)*sort[1];});
+      $('q-n').textContent=`${shown.length} madrassas (${P(shown.length,rows.length)})`;
+      $('m-table').innerHTML=`<div class="mz-table-wrap"><div class="mz-scroll"><table class="mz-table"><thead><tr>${cols.map(c=>`<th data-k="${c[0]}" class="${c[2]||''}">${c[1]}<span class="arrow">${sort[0]===c[0]?(sort[1]>0?'▲':'▼'):''}</span></th>`).join('')}</tr></thead><tbody>${shown.map(r=>`<tr class="click" data-id="${r.id}"><td class="mz-mauza">${r.id}</td><td>${esc(r.name)}<div class="mz-tehsil">${esc(r.m.trainer)}</div></td><td>${esc(r.district)}</td><td><span class="mz-land">${esc(r.arm)}</span></td><td class="num"><span class="mz-bar"><span style="width:${r.done||0}%;background:var(--series-1)"></span></span><span class="mz-pct">${r.done??0}%</span></td><td class="num">${badge(r.due,85,65)}</td><td class="num">${r.next?fmtD(r.next):'—'}</td><td class="num">${r.visits}</td><td class="num">${r.adh==null?'—':r.adh+'%'}</td></tr>${OPEN===r.id?detail(r):''}`).join('')||'<tr><td colspan="9" class="mz-empty">No madrassa matches.</td></tr>'}</tbody></table></div></div>`;
+      $('m-table').querySelectorAll('th').forEach(t=>t.onclick=()=>{sort=[t.dataset.k,sort[0]===t.dataset.k?-sort[1]:1];draw();});
+      $('m-table').querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{OPEN=OPEN===t.dataset.id?null:t.dataset.id;const sc=$('m-table').querySelector('.mz-scroll').scrollTop;draw();$('m-table').querySelector('.mz-scroll').scrollTop=sc;});
+    }
+    function detail(r){
+      const t=DB.meta.today;
+      return `<tr class="detail"><td colspan="9"><div style="font-size:12.5px;margin-bottom:6px">Enrolled students: <b>${r.m.enr??'—'}</b> · Cluster: <b>${esc(r.m.cluster)}</b>${r.m.issue?` · Record note: <b>${esc(r.m.issue)}</b>`:''}</div><div class="lessons">${r.m.lessons.map(([d,h,tm],i)=>{const cls=h?'held':!d?'none':d<asOf()?'due':'';const lab=h?'Held':!d?'No date':d<asOf()?'Not marked held':d<t?'Awaiting update':'Upcoming';return `<div class="les-box ${cls} ${r.vs.some(v=>v.lesson===i+1)?'seen':''}"><b>Lesson ${i+1}</b>${d?fmtD(d):'—'}<br>${tm?tm+'<br>':''}${lab}</div>`;}).join('')}</div></td></tr>`;
+    }
+    $('q').oninput=draw;$('q-st').onchange=draw;draw();
+    $('x-m').onclick=()=>exportCSV('madrassa_tracker.csv',[['ID','Madrassa','Cluster','District','Course','Trainer','Enrolled students','Classes held','Completion %','Held vs due %','Not marked held','Next class','Monitoring visits','Activities fully done %','Record note'],...shown.map(r=>[r.id,r.name,r.m.cluster,r.district,r.arm,r.m.trainer,r.m.enr,r.s.held,r.done,r.due,r.s.unmarked,r.next,r.visits,r.adh,r.m.issue])]);
+  }];
+},
+team(){
+  const html=head('Section 05','Monitoring Team','Output and observation results by monitor. Differences between monitors are prompts for follow-up, not conclusions.');
+  if(!V.length)return [html+noVisits,()=>{}];
+  const rows=groupBy(V,'monitor').map(([k,l])=>{const o=observed(l),c=marksCount(o),[t1,t2]=timeShare(o),[b1,b2]=yes(o,'arrivedBefore'),f=l.filter(v=>v.flags.length).length;
+    const fm=l.filter(v=>v.formMin!=null);
+    return {k,l,o,cells:[`<span class="mz-mauza">${esc(k)}</span>`,l.length,P(l.length,V.length),P(o.length,l.length),new Set(o.map(v=>v.id)).size,P(c[1],c.seen),P(c[4],c.all),P(b1,b2),P(t1,t2),P(l.filter(v=>v.gpsOk).length,l.length),fm.length?(sum(fm.map(v=>v.formMin))/fm.length).toFixed(1)+' min':'—',P(f,l.length)]};});
+  return [html+table([['Monitor'],['Visits','num'],['Share of all visits','num'],['Completed','num'],['Madrassas','num'],['Activities fully done','num'],['Not observed','num'],['Arrived before class','num'],['Class time covered','num'],['Good GPS','num'],['Avg. form time','num'],['Visits to verify','num']],rows.map(r=>r.cells))
+    +grid([card('t1','Share of monitoring visits by monitor','% of all submitted visits',Math.max(200,80+40*rows.length))]),
+    ()=>pctBar('t1',rows.map(r=>[r.k,r.l.length,V.length]),true,'visits')];
+},
+quality(){
+  const f=V.filter(v=>v.flags.length), s=sched(M);
+  const cats=[['Attendance sheet missing',/atte?n?dance sheets? missing|no atte?dance sheets?|no attendance sheet|attendance missing|no attedance/i],['Class times missing',/no times|times missing|time missing/i],['Schedule not provided',/no schedule/i],['Held on a different date than planned',/different dates|\(scheduled/i],['Marked held but not on attendance sheet',/not in attendance/i],['Consecutive / same-day classes',/consecutive|two lessons|2 classes/i],['Attendance file saved in another folder',/saved in/i]];
+  const noted=M.filter(m=>m.issue);
+  const html=head('Section 06','Data Quality & Record Follow-up','Automated checks on monitoring submissions and on class records. Every item is something to <strong>verify</strong> with the field team; none is a finding on its own.')
+  +kpis([
+    kpi('amber','🔎',P(f.length,V.length),'Visits with items to verify',`${f.length} of ${V.length} submissions`,pct(f.length,V.length)),
+    kpi('','🗂️',P(noted.length,M.length),'Madrassas with a record note',`${noted.length} of ${M.length} madrassas`,pct(noted.length,M.length)),
+    kpi('navy','❔',P(s.unmarked,s.due),'Due classes not marked held',`${s.unmarked} of ${s.due}`,pct(s.unmarked,s.due))])
+  +grid([card('q1','Class record notes by type','% of madrassas in the selection with each type of note',320)])
+  +'<div class="land-prog-head">Monitoring submissions to verify</div>'
+  +table([['ID'],['Madrassa'],['Lesson','num'],['Monitor'],['Visit date'],['Item to verify']],f.flatMap(v=>v.flags.map(x=>[v.id,esc(mad(v.id).name),v.lesson??'—',esc(v.monitor),fmtD(v.date),esc(x)])),'No items to verify.')
+  +'<div class="land-prog-head">Class record notes (from the schedule workbook)</div>'
+  +'<div class="mz-toolbar"><button class="btn" id="x-q">⬇ Export notes</button></div>'
+  +table([['ID'],['Madrassa'],['District'],['Trainer'],['Record note']],noted.map(m=>[m.id,esc(m.name),esc(m.district),esc(m.trainer),esc(m.issue)]),'No record notes.');
+  return [html,()=>{
+    pctBar('q1',cats.map(([n,re])=>[n,noted.filter(m=>re.test(m.issue)).length,M.length]).sort((a,b)=>b[1]-a[1]),true,'madrassas');
+    $('x-q').onclick=()=>exportCSV('record_notes.csv',[['ID','Madrassa','District','Trainer','Record note'],...noted.map(m=>[m.id,m.name,m.district,m.trainer,m.issue])]);
+  }];
+}};
+
+function render(){
+  applyFilters();
+  CHARTS.forEach(c=>c.destroy());CHARTS=[];
+  $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.t===TAB));
+  const [html,draw]=VIEWS[TAB]();
+  $('view').innerHTML=html;
+  Chart.defaults.font.family='Inter';
+  draw();
+}
+</script>
+</body>
+</html>

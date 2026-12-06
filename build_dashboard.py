@@ -4,12 +4,14 @@ Reads  : newest SurveyCTO export in ..\\Data (.dta or *_WIDE.csv)
          ..\\Instrument\\Madrassah_Classroom_Monitoring.xlsx   (labels, lesson timetables)
          ..\\Instrument\\Attachments\\prefill_madrassah.xlsx    (150-madrassa frame)
          newest "Classes schedule*.xlsx" (green cell = class held)
+Online : sheets.local.txt (git-ignored) holds the Google Sheet links for the schedule and
+         progress report; they are downloaded fresh to ..\\Data\\online on every build.
 Writes : index.html  (data AES-256-GCM encrypted with the dashboard password)
 
 Password: password.local.txt (git-ignored) or env var DASHBOARD_PASSWORD.
 Never included in the output: GPS coordinates, device / user ids, addresses.
 """
-import base64, json, os, re, sys, datetime as dt
+import base64, io, json, os, re, sys, urllib.request, datetime as dt
 from pathlib import Path
 
 import openpyxl
@@ -29,6 +31,31 @@ LESSONS = 12
 def newest(patterns, folders):
     files = [f for d in folders if d.exists() for p in patterns for f in d.glob(p) if not f.name.startswith("~$")]
     return max(files, key=lambda f: f.stat().st_mtime) if files else None
+
+
+def fetch_online():
+    """Download the live Google Sheets listed in sheets.local.txt. Stops on failure so stale data is never published."""
+    cfg = HERE / "sheets.local.txt"
+    if not cfg.exists():
+        return {}
+    out = {}
+    for line in cfg.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\s*(schedule|progress)\s*=.*?/spreadsheets/d/([\w-]+)", line)
+        if not m:
+            continue
+        kind, sheet_id = m[1], m[2]
+        url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx"
+        try:
+            blob = urllib.request.urlopen(url, timeout=90).read()
+            openpyxl.load_workbook(io.BytesIO(blob), read_only=True).close()
+        except Exception as e:
+            sys.exit(f"Could not download the online {kind} sheet ({type(e).__name__}). "
+                     "Check internet and that link sharing is still on.")
+        folder = DATA_DIR / "online"
+        folder.mkdir(parents=True, exist_ok=True)
+        out[kind] = folder / f"{kind}_online.xlsx"
+        out[kind].write_bytes(blob)
+    return out
 
 
 def txt(v):
@@ -95,12 +122,12 @@ def load_form():
 
 
 # ------------------------------------------------------------------ schedule
-def load_schedule():
-    f = newest(["Classes schedule*.xlsx", "*[Ss]chedule*.xlsx"], [DATA_DIR, INSTR / "Attachments"])
+def load_schedule(online=None):
+    f = online or newest(["Classes schedule*.xlsx", "*[Ss]chedule*.xlsx"], [DATA_DIR, INSTR / "Attachments"])
     if f is None:
         sys.exit("Class schedule workbook not found.")
     wb = openpyxl.load_workbook(f, data_only=True)
-    ws = wb["Sheet1"] if "Sheet1" in wb.sheetnames else wb.worksheets[0]
+    ws = next((wb[n] for n in ("Schedules", "Sheet1") if n in wb.sheetnames), wb.worksheets[0])
     head = {txt(c.value).lower(): c.column for c in ws[1] if c.value}
     id_col, issue_col, enr_col = head["no."], head.get("issues"), head["enrolled students"]
     out = {}
@@ -183,9 +210,9 @@ def build_visits(d, choices, acts, frame, sched):
 
 
 # ------------------------------------------------------------------ daily progress report
-def load_progress():
+def load_progress(online=None):
     """Monitoring team's daily sheet: one row per contacted madrassa with Status and Appointment Date."""
-    f = newest(["*Daily Progress Report*.xlsx"], [DATA_DIR, HERE])
+    f = online or newest(["*Daily Progress Report*.xlsx"], [DATA_DIR, HERE])
     if f is None:
         return [], None
     ws = openpyxl.load_workbook(f, data_only=True).worksheets[0]
@@ -229,7 +256,8 @@ def get_password():
 def main():
     choices, acts = load_form()
     pre = pd.read_excel(PREFILL)
-    sched, sched_file = load_schedule()
+    online = fetch_online()
+    sched, sched_file = load_schedule(online.get("schedule"))
     frame, madrassas = {}, []
     for _, r in pre.iterrows():
         mid = txt(r["madrassa_id"]).upper()
@@ -245,7 +273,7 @@ def main():
     d, export_file = load_export()
     visits = build_visits(d, choices, acts, frame, sched) if len(d) else []
 
-    progress, progress_file = load_progress()
+    progress, progress_file = load_progress(online.get("progress"))
     unknown = [p['id'] for p in progress if p['id'] not in frame]
     if unknown:
         print('WARNING: progress report IDs not in the sample list:', unknown)

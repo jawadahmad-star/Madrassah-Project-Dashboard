@@ -410,7 +410,7 @@
     </div>
     <div class="header-study">
       <div class="header-study-title">Madrassah Project</div>
-      <div class="header-study-sub">Classroom Monitoring &amp; Course Delivery</div>
+      <div class="header-study-sub">Classroom Monitoring</div>
     </div>
     <div class="header-meta">
       <strong>Pakistan · 150 Madrassas</strong><br><span id="meta-line"></span><br>
@@ -445,7 +445,6 @@ const P=(a,b)=>b?pct(a,b)+'%':'—';
 const sum=a=>a.reduce((s,x)=>s+x,0);
 const uniq=a=>[...new Set(a)].sort();
 const fmtD=s=>s?new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
-const addDays=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 const MARK={1:'Done',2:'Partly done',3:'Not done',4:'Not observed'};
 const markColor=()=>({1:'#16A34A',2:'#F59E0B',3:'#DC2626',4:CV('--text-3'),0:CV('--muted-fill')});
 
@@ -473,14 +472,14 @@ window.addEventListener('DOMContentLoaded',()=>{let p=null;try{p=sessionStorage.
 function toggleTheme(){const t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);if(DB)render();}
 
 /* ---------- boot & filters ---------- */
-const TABS=[['overview','🏠 Summary'],['visits','📞 Visit Progress'],['schedule','🗓️ Class Progress'],['classroom','🏫 Inside the Classroom'],['madrassas','🕌 All Madrassas'],['district','📍 District Report']];
+const TABS=[['overview','🏠 Summary'],['visits','📞 Visit Progress'],['classroom','🏫 Inside the Classroom'],['madrassas','🕌 All Madrassas'],['district','📍 District Report']];
 function boot(){
   Chart.register(ChartDataLabels);
   $('tabs').innerHTML=TABS.map(([k,l])=>`<button class="nav-tab" data-t="${k}">${l}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;OPEN=null;render();window.scrollTo(0,0);});
   ['cluster','district','arm'].forEach(k=>$('f-'+k).onchange=e=>{F[k]=e.target.value;if(k==='cluster')F.district='';OPEN=null;render();});
   $('meta-line').innerHTML='Updated: <strong>'+esc(DB.meta.generated)+'</strong>';
-  $('foot-line').textContent=`Class schedule updated ${fmtD(DB.meta.scheduleUpdated)} · Progress report updated ${fmtD(DB.meta.progressUpdated)} · Latest monitoring submission ${fmtD(DB.meta.lastSubmission)}`;
+  $('foot-line').textContent=`Progress report updated ${fmtD(DB.meta.progressUpdated)} · Latest monitoring submission ${fmtD(DB.meta.lastSubmission)}`;
   render();
 }
 function resetFilters(){F={cluster:'',district:'',arm:''};OPEN=null;render();}
@@ -497,21 +496,10 @@ function applyFilters(){
 }
 
 /* ---------- calculations ---------- */
-function sched(list){
-  const r={total:0,dated:0,held:0,due:0,heldDue:0,unmarked:0,upcoming:0,awaiting:0,nodate:0};
-  list.forEach(m=>m.lessons.forEach(([d,h])=>{
-    r.total++; if(h)r.held++;
-    if(!d){r.nodate++;return;}
-    r.dated++;
-    if(d<asOf()){r.due++; if(h)r.heldDue++; else r.unmarked++;} else if(!h){ if(d<DB.meta.today)r.awaiting++; else r.upcoming++; }
-  }));
-  return r;
-}
-const asOf=()=>DB.meta.scheduleUpdated<DB.meta.today?DB.meta.scheduleUpdated:DB.meta.today;
 const observed=vs=>vs.filter(v=>v.status===1||v.status===2);
 function marksCount(vs){const c={1:0,2:0,3:0,4:0};vs.forEach(v=>v.marks.forEach(x=>{if(c[x]!==undefined)c[x]++}));c.all=c[1]+c[2]+c[3]+c[4];c.seen=c[1]+c[2]+c[3];return c;}
 const yes=(vs,k)=>{const b=vs.filter(v=>v[k]===0||v[k]===1);return [b.filter(v=>v[k]===1).length,b.length];};
-const attendance=vs=>{const b=vs.filter(v=>v.students!=null&&v.enrolled);return [sum(b.map(v=>v.students)),sum(b.map(v=>v.enrolled))];};
+const present=vs=>{const b=vs.filter(v=>v.students!=null);return [sum(b.map(v=>v.students)),b.length];};
 const timeShare=vs=>{const b=vs.filter(v=>v.stay!=null&&v.planned);return [sum(b.map(v=>Math.min(v.stay,v.planned))),sum(b.map(v=>v.planned))];};
 const mad=id=>DB.madrassas.find(m=>m.id===id)||{name:'Unknown madrassa',district:'—',cluster:'—',armLabel:'—',trainer:'—'};
 const groupBy=(list,key)=>uniq(list.map(x=>x[key])).map(k=>[k,list.filter(x=>x[key]===k)]);
@@ -561,15 +549,11 @@ function stack(id,rows,series){
   chart(id,{type:'bar',data:{labels:rows.map(r=>r[0]),datasets:series.map(s=>({label:s[1],backgroundColor:s[2],borderColor:CV('--surface'),borderWidth:{right:2},maxBarThickness:30,data:rows.map(r=>pct(r[1][s[0]]||0,tot(r))??0)}))},options:o});
 }
 const markSeries=()=>[1,2,3,4].map(k=>[k,MARK[k],markColor()[k]]);
-const lessonItems=()=>Array.from({length:DB.meta.lessons},(_,i)=>['L'+(i+1),M.filter(m=>m.lessons[i][1]).length,M.length]);
-const groupHeld=key=>groupBy(M,key).map(([k,l])=>{const s=sched(l);return [k,s.held,s.total];}).sort((a,b)=>b[1]/b[2]-a[1]/a[2]);
-
 /* ---------- daily progress report ---------- */
 const KIND={done:['Visit done','badge-green','#16A34A'],appt:['Appointment fixed','badge-amber','#F59E0B'],refused:['Refused','badge-red','#DC2626'],other:['Other','badge-grey','#6B7494'],none:['Not contacted yet','badge-grey','']};
 const prog=()=>{const ids=new Set(M.map(m=>m.id));return DB.progress.filter(p=>ids.has(p.id));};
 const progOf=id=>DB.progress.find(p=>p.id===id);
 const kindBadge=k=>`<span class="badge ${KIND[k][1]}">${KIND[k][0]}</span>`;
-function classOn(m,d){const i=m.lessons.findIndex(l=>l[0]===d);return i<0?null:{lesson:i+1,time:m.lessons[i][2]};}
 function counts(){const p=prog(),c={done:0,appt:0,refused:0,other:0};p.forEach(x=>c[x.kind]++);c.contacted=p.length;c.none=M.length-p.length;return c;}
 function statusBar(){
   const c=counts(),keys=['done','appt','refused','other','none'].filter(k=>c[k]);
@@ -578,9 +562,9 @@ function statusBar(){
 }
 function progressTable(list){
   const order={appt:0,done:1,refused:2,other:3};
-  return table([['ID'],['Madrassa'],['District'],['Course'],['Status'],['Appointment date'],['Class on that date (from schedule)']],
-    list.slice().sort((a,b)=>order[a.kind]-order[b.kind]||String(a.date).localeCompare(String(b.date))).map(p=>{const m=mad(p.id),k=p.date?classOn(m,p.date):null;
-      return [`<span class="mz-mauza">${esc(p.id)}</span>`,esc(m.name),esc(m.district),esc(m.armLabel),p.kind==='other'?esc(p.status):kindBadge(p.kind),p.date?fmtD(p.date):'—',!p.date?'—':k?`Lesson ${k.lesson}${k.time?' at '+k.time:' (time not given)'}`:'<span class="badge badge-grey">No class listed</span>'];}),
+  return table([['ID'],['Madrassa'],['District'],['Course'],['Status'],['Appointment date']],
+    list.slice().sort((a,b)=>order[a.kind]-order[b.kind]||String(a.date).localeCompare(String(b.date))).map(p=>{const m=mad(p.id);
+      return [`<span class="mz-mauza">${esc(p.id)}</span>`,esc(m.name),esc(m.district),esc(m.armLabel),p.kind==='other'?esc(p.status):kindBadge(p.kind),p.date?fmtD(p.date):'—'];}),
     'No madrassa in this selection is on the daily progress report yet.');
 }
 const block=(no,q,answer)=>`<div class="qhead"><span>${no}</span><div><h3>${q}</h3><p>${answer}</p></div></div>`;
@@ -588,27 +572,21 @@ const block=(no,q,answer)=>`<div class="qhead"><span>${no}</span><div><h3>${q}</
 /* ---------- views ---------- */
 const VIEWS={
 overview(){
-  const s=sched(M),c=counts(),ob=observed(V),k=marksCount(ob),[a1,a2]=attendance(ob),[e1,e2]=yes(ob,'engaged'),[t1,t2]=timeShare(ob);
+  const c=counts(),ob=observed(V),k=marksCount(ob),[a1,a2]=present(ob),[e1,e2]=yes(ob,'engaged'),[t1,t2]=timeShare(ob);
   const appts=prog().filter(p=>p.kind==='appt');
   const nextDay=appts.map(p=>p.date).filter(d=>d&&d>=DB.meta.today).sort()[0];
-  const html=head('Summary','What is happening in the project?',`This page answers three simple questions. Figures are as of ${fmtD(DB.meta.today)}. Use the tabs above for full detail.`)
+  const html=head('Summary','What is happening in the project?',`This page answers two simple questions. Figures are as of ${fmtD(DB.meta.today)}. Use the tabs above for full detail.`)
   +`<div class="story"><h4>In short</h4><ul>
-    <li><b>${P(s.held,s.total)}</b> of all classes have been held so far (${s.held} of ${s.total}).</li>
     <li>The monitoring team has contacted <b>${P(c.contacted,M.length)}</b> of madrassas (${c.contacted} of ${M.length}): <b>${c.done}</b> visit(s) done, <b>${c.appt}</b> appointment(s) fixed, <b>${c.refused}</b> refused.</li>
     <li>${nextDay?`Next appointment date: <b>${fmtD(nextDay)}</b> (${appts.filter(p=>p.date===nextDay).length} madrassa(s)).`:'No upcoming appointment is listed.'}</li>
-    <li>${ob.length?`In the visited class(es), <b>${P(k[1],k.seen)}</b> of planned activities were fully done and <b>${P(a1,a2)}</b> of enrolled students were present.`:'No classroom observation has been received for this selection yet.'}</li>
+    <li>${ob.length?`${ob.length} classroom observation(s) received. <b>${P(k[1],k.seen)}</b> of planned activities were fully done and an average of <b>${a2?Math.round(10*a1/a2)/10:'—'}</b> students were present per class.`:'No classroom observation has been received for this selection yet.'}</li>
   </ul></div>`
-  +block(1,'Are classes happening?','Based on the class schedule. “Held” means the class is marked green in the schedule sheet.')
-  +kpis([
-    kpi('','📘',P(s.held,s.total),'Of the whole course is complete',`${s.held} of ${s.total} classes`,pct(s.held,s.total)),
-    kpi('teal','⏱️',P(s.heldDue,s.due),'Of classes due so far were held',`${s.heldDue} of ${s.due} (up to ${fmtD(asOf())})`,pct(s.heldDue,s.due)),
-    kpi('navy','🕌',P(M.filter(m=>m.lessons.some(l=>l[1])).length,M.length),'Of madrassas have started classes',`${M.filter(m=>m.lessons.some(l=>l[1])).length} of ${M.length} madrassas`,pct(M.filter(m=>m.lessons.some(l=>l[1])).length,M.length))])
-  +block(2,'How far has monitoring reached?','Based on the daily progress report. The bar shows all madrassas in the selection.')
+  +block(1,'How far has monitoring reached?','Based on the daily progress report. The bar shows all madrassas in the selection.')
   +`<div class="chart-card card-block">${statusBar()}</div>`+progressTable(prog())
-  +block(3,'What did monitors see inside the classroom?',ob.length?`Based on ${ob.length} classroom observation form(s). With so few visits, treat these as early signs only.`:'Waiting for the first observation form.')
+  +block(2,'What did monitors see inside the classroom?',ob.length?`Based on ${ob.length} classroom observation form(s). With so few visits, treat these as early signs only.`:'Waiting for the first observation form.')
   +(ob.length?kpis([
     kpi('green','✅',P(k[1],k.seen),'Of planned activities were fully done',`${k[1]} of ${k.seen} activities`,pct(k[1],k.seen)),
-    kpi('amber','🧑‍🎓',P(a1,a2),'Of enrolled students were present',`${a1} of ${a2} students`,pct(a1,a2)),
+    kpi('amber','🧑‍🎓',a2?Math.round(10*a1/a2)/10:'—','Students present per class (average)',`${a1} students in ${a2} classes`,null),
     kpi('','🙋',P(e1,e2),'Of classes had interested students',`${e1} of ${e2} classes`,pct(e1,e2)),
     kpi('navy','⏳',P(t1,t2),'Of the planned class time was covered',`${t1} of ${t2} minutes`,pct(t1,t2))]):noVisits);
   return [html,()=>{}];
@@ -629,43 +607,16 @@ visits(){
     $('x-p').onclick=()=>exportCSV('visit_progress.csv',[['ID','Madrassa','District','Course','Trainer','Status','Appointment date'],...p.map(x=>{const m=mad(x.id);return [x.id,m.name,m.district,m.armLabel,m.trainer,x.status,x.date||''];})]);
   }];
 },
-schedule(){
-  const s=sched(M), t=DB.meta.today, end=addDays(t,7);
-  const next=[];M.forEach(m=>m.lessons.forEach(([d,h,tm],i)=>{if(d&&!h&&d>=t&&d<end)next.push([d,tm,m,i+1]);}));
-  next.sort((a,b)=>a[0].localeCompare(b[0])||a[2].id.localeCompare(b[2].id));
-  const dayMap={};M.forEach(m=>m.lessons.forEach(([d,h])=>{if(d){dayMap[d]=dayMap[d]||[0,0];dayMap[d][0]++;dayMap[d][1]+=h;}}));
-  const weeks={};Object.entries(dayMap).forEach(([d,[n,h]])=>{if(d>=asOf())return;const x=new Date(d+'T12:00:00Z');const mon=addDays(d,-((x.getUTCDay()+6)%7));weeks[mon]=weeks[mon]||[0,0];weeks[mon][0]+=n;weeks[mon][1]+=h;});
-  const trainers=groupBy(M,'trainer').map(([k,l])=>{const x=sched(l);return {k,l,x};}).sort((a,b)=>(pct(a.x.heldDue,a.x.due)??0)-(pct(b.x.heldDue,b.x.due)??0));
-  const html=head('Class Progress','Are classes being held on time?','Planned, held and upcoming classes from the class schedule workbook.')
-  +kpis([
-    kpi('','✅',P(s.held,s.total),'Held',`${s.held} of ${s.total} planned classes`,pct(s.held,s.total)),
-    kpi('amber','❔',P(s.unmarked,s.due),'Date passed, not marked held',`${s.unmarked} of ${s.due} due classes`,pct(s.unmarked,s.due)),
-    kpi('purple','🔄',P(s.awaiting,s.total),'Awaiting schedule update',`${s.awaiting} of ${s.total} classes dated since the last update`,pct(s.awaiting,s.total)),
-    kpi('teal','🗓️',P(s.upcoming,s.total),'Upcoming',`${s.upcoming} of ${s.total} classes`,pct(s.upcoming,s.total)),
-    kpi('navy','✏️',P(s.nodate,s.total),'Date not yet provided',`${s.nodate} of ${s.total} classes`,pct(s.nodate,s.total))])
-  +`<div class="insight-box navy">The schedule workbook was last updated on <strong>${fmtD(DB.meta.scheduleUpdated)}</strong>; the latest class marked held is dated <strong>${fmtD(DB.meta.lastHeld)}</strong>. Classes dated on or after the update are shown as awaiting update, not as missed.</div>`
-  +grid([card('s1','Weekly delivery','% of classes due in each week (week starting Monday) that are marked held',280)])
-  +'<div class="land-prog-head">Trainer-wise delivery (lowest first)</div>'
-  +table([['Trainer'],['District'],['Course'],['Madrassas','num'],['Course completion','num'],['Held vs due','num'],['Not marked held','num']],
-    trainers.map(r=>[`<span class="mz-mauza">${esc(r.k)}</span>`,esc(uniq(r.l.map(m=>m.district)).join(', ')),esc(uniq(r.l.map(m=>m.armLabel)).join(', ')),r.l.length,P(r.x.held,r.x.total),badge(pct(r.x.heldDue,r.x.due),85,65),P(r.x.unmarked,r.x.due)]))
-  +`<div class="land-prog-head">Classes scheduled in the next 7 days (${next.length})</div>`
-  +`<div class="mz-toolbar"><button class="btn" id="x-next">⬇ Export list</button></div>`
-  +table([['Date'],['Time'],['ID'],['Madrassa'],['District'],['Trainer'],['Lesson','num']],next.map(([d,tm,m,l])=>[fmtD(d),tm||'Not provided',m.id,esc(m.name),esc(m.district),esc(m.trainer),l]),'No classes scheduled in the next 7 days.');
-  return [html,()=>{
-    const w=Object.keys(weeks).sort();pctBar('s1',w.map(k=>[new Date(k+'T12:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short'}),weeks[k][1],weeks[k][0]]),false,'classes');
-    $('x-next').onclick=()=>exportCSV('upcoming_classes.csv',[['Date','Time','ID','Madrassa','District','Trainer','Lesson'],...next.map(([d,tm,m,l])=>[d,tm,m.id,m.name,m.district,m.trainer,l])]);
-  }];
-},
 classroom(){
   const ob=observed(V), c=marksCount(ob);
-  const [e1,e2]=yes(ob,'engaged'),[g1,g2]=yes(ob,'misgivings'),[a1,a2]=attendance(ob),[t1,t2]=timeShare(ob),[b1,b2]=yes(ob,'arrivedBefore');
+  const [e1,e2]=yes(ob,'engaged'),[g1,g2]=yes(ob,'misgivings'),[a1,a2]=present(ob),[t1,t2]=timeShare(ob),[b1,b2]=yes(ob,'arrivedBefore');
   const st=ob.filter(v=>v.startObs).length;
   let html=head('Inside the Classroom','What did monitors see?','What monitors saw inside the classroom: timetable adherence, attendance, engagement, language and theme, followed by a full record of every visit.');
   if(!V.length)return [html+noVisits,()=>{}];
   html+=kpis([
     kpi('purple','📝',P(ob.length,V.length),'Visits completed or partly completed',`${ob.length} of ${V.length} submissions`,pct(ob.length,V.length)),
     kpi('green','✅',P(c[1],c.seen),'Activities fully done',`${c[1]} of ${c.seen} observed activities`,pct(c[1],c.seen)),
-    kpi('amber','🧑‍🎓',P(a1,a2),'Student attendance',`${a1} of ${a2} enrolled students`,pct(a1,a2)),
+    kpi('amber','🧑‍🎓',a2?Math.round(10*a1/a2)/10:'—','Students present per class (average)',`${a1} students in ${a2} classes`,null),
     kpi('','🙋',P(e1,e2),'Students engaged',`${e1} of ${e2} classes`,pct(e1,e2)),
     kpi('navy','⚠️',P(g1,g2),'Teacher expressed reservations',`${g1} of ${g2} classes, about the benefit of Sufi poetry`,pct(g1,g2)),
     kpi('teal','🚪',P(b1,b2),'Monitor arrived before class start',`${b1} of ${b2} visits`,pct(b1,b2)),
@@ -683,7 +634,7 @@ classroom(){
     const yn=x=>x===1?'Yes':x===0?'No':'—';
     return `<div class="chart-card card-block"><div class="visit-head"><div><h3>${esc(v.id)} · ${esc(m.name)}</h3><div class="chart-desc">${esc(m.district)} · ${esc(m.armLabel)} · Lesson ${v.lesson??'—'} · Trainer: ${esc(m.trainer)} · Monitor: ${esc(v.monitor)} · ${fmtD(v.date)}</div></div>
       <div><span class="badge ${v.status===1?'badge-green':'badge-amber'}">${esc(v.statusLabel)}</span></div></div>
-      <div class="facts">${fact('Monitor arrival',v.arrive||'—')}${fact('Class start',v.start||'Not observed')}${fact('Monitor departure',v.leave||'—')}${fact('Planned time covered',v.stay!=null&&v.planned?P(Math.min(v.stay,v.planned),v.planned)+` (${v.stay} of ${v.planned} min)`:'—')}${fact('Attendance',v.students!=null&&v.enrolled?P(v.students,v.enrolled)+` (${v.students} of ${v.enrolled})`:'—')}${fact('Language',esc(v.langs.join(', ')||'—'))}${fact('Students engaged',yn(v.engaged))}${fact('Poetry theme',esc(v.theme||'—'))}${fact('Teacher reservations',yn(v.misgivings))}${fact('Activities fully done',P(k[1],k.seen))}</div>
+      <div class="facts">${fact('Monitor arrival',v.arrive||'—')}${fact('Class start',v.start||'Not observed')}${fact('Monitor departure',v.leave||'—')}${fact('Planned time covered',v.stay!=null&&v.planned?P(Math.min(v.stay,v.planned),v.planned)+` (${v.stay} of ${v.planned} min)`:'—')}${fact('Students present',v.students!=null?v.students:'—')}${fact('Language',esc(v.langs.join(', ')||'—'))}${fact('Students engaged',yn(v.engaged))}${fact('Poetry theme',esc(v.theme||'—'))}${fact('Teacher reservations',yn(v.misgivings))}${fact('Activities fully done',P(k[1],k.seen))}</div>
       ${v.comment?`<div class="comment"><b>Monitor’s comments</b>\n${esc(v.comment.replace(/\s+\.?(?=\d\s*[-)]\s)/g,'\n'))}</div>`:''}
       <details><summary>Activity-by-activity timetable checklist (${acts.length})</summary>${table([['Minutes'],['Planned activity'],['Result','num']],acts.map((a,i)=>[a[0]!=null?a[0]+'–'+a[1]:'—',esc(a[2]),`<span style="display:inline-block;width:9px;height:9px;border-radius:9px;background:${col[v.marks[i]||0]};margin-right:6px"></span>${MARK[v.marks[i]]||'Not recorded'}`]))}</details></div>`;
   }).join('');
@@ -697,55 +648,48 @@ classroom(){
   }];
 },
 madrassas(){
-  const html=head('All Madrassas','Look up any madrassa','One row per madrassa. Search or sort, then click a row to see all 12 lessons with their dates and status.')
-  +`<div class="mz-toolbar"><input class="mz-search" id="q" placeholder="Search by ID, madrassa, trainer or district…"><select class="mz-filter" id="q-st"><option value="">All madrassas</option><option value="contacted">Contacted by monitoring team</option><option value="behind">Has classes not marked held</option><option value="mon">Monitored</option><option value="unmon">Not yet monitored</option><option value="nodate">Has lessons without a date</option></select><button class="btn" id="x-m">⬇ Export</button><span class="mz-count" id="q-n"></span></div>
-  <div class="legend-row"><span class="badge badge-green">Held</span><span class="badge badge-amber">Date passed, not marked held</span><span class="badge badge-grey">Upcoming / awaiting update / no date</span><span>Blue outline = lesson visited by a monitor</span></div><div id="m-table"></div>`;
+  const html=head('All Madrassas','Look up any madrassa','One row per madrassa. Search or sort, then click a row to see its monitoring visits.')
+  +`<div class="mz-toolbar"><input class="mz-search" id="q" placeholder="Search by ID, madrassa, trainer or district…"><select class="mz-filter" id="q-st"><option value="">All madrassas</option><option value="contacted">Contacted by monitoring team</option><option value="mon">Monitored</option><option value="unmon">Not yet monitored</option></select><button class="btn" id="x-m">⬇ Export</button><span class="mz-count" id="q-n"></span></div><div id="m-table"></div>`;
   return [html,()=>{
     let sort=['id',1];
-    const rows=M.map(m=>{const s=sched([m]),vs=observed(V.filter(v=>v.id===m.id)),c=marksCount(vs),nx=m.lessons.map(l=>l[0]&&!l[1]&&l[0]>=DB.meta.today?l[0]:null).filter(Boolean).sort()[0];
-      return {m,s,vs,id:m.id,name:m.name,district:m.district,arm:m.armLabel,done:pct(s.held,s.total),due:pct(s.heldDue,s.due),next:nx||'',visits:vs.length,adh:pct(c[1],c.seen),mstat:progOf(m.id)?.kind||'none'};});
-    const cols=[['id','ID'],['name','Madrassa'],['district','District'],['arm','Course'],['done','Completion','num'],['due','Held vs due','num'],['next','Next class','num'],['mstat','Monitoring status'],['visits','Forms','num'],['adh','Activities done','num']];
+    const rows=M.map(m=>{const vs=observed(V.filter(v=>v.id===m.id)),c=marksCount(vs),p=progOf(m.id);
+      return {m,vs,id:m.id,name:m.name,district:m.district,arm:m.armLabel,appt:p?.date||'',visits:vs.length,adh:pct(c[1],c.seen),mstat:p?.kind||'none'};});
+    const cols=[['id','ID'],['name','Madrassa'],['district','District'],['arm','Course'],['mstat','Monitoring status'],['appt','Appointment date','num'],['visits','Forms','num'],['adh','Activities done','num']];
     let shown=rows;
     function draw(){
       const q=$('q').value.toLowerCase(),st=$('q-st').value;
-      shown=rows.filter(r=>(!q||[r.id,r.name,r.district,r.m.trainer].join(' ').toLowerCase().includes(q))&&(!st||(st==='contacted'&&r.mstat!=='none')||(st==='behind'&&r.s.unmarked)||(st==='mon'&&r.visits)||(st==='unmon'&&!r.visits)||(st==='nodate'&&r.s.nodate)));
+      shown=rows.filter(r=>(!q||[r.id,r.name,r.district,r.m.trainer].join(' ').toLowerCase().includes(q))&&(!st||(st==='contacted'&&r.mstat!=='none')||(st==='mon'&&r.visits)||(st==='unmon'&&!r.visits)));
       shown.sort((a,b)=>{const x=a[sort[0]]??-1,y=b[sort[0]]??-1;return (x>y?1:x<y?-1:0)*sort[1];});
       $('q-n').textContent=`${shown.length} madrassas (${P(shown.length,rows.length)})`;
-      $('m-table').innerHTML=`<div class="mz-table-wrap"><div class="mz-scroll"><table class="mz-table"><thead><tr>${cols.map(c=>`<th data-k="${c[0]}" class="${c[2]||''}">${c[1]}<span class="arrow">${sort[0]===c[0]?(sort[1]>0?'▲':'▼'):''}</span></th>`).join('')}</tr></thead><tbody>${shown.map(r=>`<tr class="click" data-id="${r.id}"><td class="mz-mauza">${r.id}</td><td>${esc(r.name)}<div class="mz-tehsil">${esc(r.m.trainer)}</div></td><td>${esc(r.district)}</td><td><span class="mz-land">${esc(r.arm)}</span></td><td class="num"><span class="mz-bar"><span style="width:${r.done||0}%;background:var(--series-1)"></span></span><span class="mz-pct">${r.done??0}%</span></td><td class="num">${badge(r.due,85,65)}</td><td class="num">${r.next?fmtD(r.next):'—'}</td><td>${kindBadge(r.mstat)}</td><td class="num">${r.visits}</td><td class="num">${r.adh==null?'—':r.adh+'%'}</td></tr>${OPEN===r.id?detail(r):''}`).join('')||'<tr><td colspan="10" class="mz-empty">No madrassa matches.</td></tr>'}</tbody></table></div></div>`;
+      $('m-table').innerHTML=`<div class="mz-table-wrap"><div class="mz-scroll"><table class="mz-table"><thead><tr>${cols.map(c=>`<th data-k="${c[0]}" class="${c[2]||''}">${c[1]}<span class="arrow">${sort[0]===c[0]?(sort[1]>0?'▲':'▼'):''}</span></th>`).join('')}</tr></thead><tbody>${shown.map(r=>`<tr class="click" data-id="${r.id}"><td class="mz-mauza">${r.id}</td><td>${esc(r.name)}<div class="mz-tehsil">${esc(r.m.trainer)}</div></td><td>${esc(r.district)}</td><td><span class="mz-land">${esc(r.arm)}</span></td><td>${kindBadge(r.mstat)}</td><td class="num">${r.appt?fmtD(r.appt):'—'}</td><td class="num">${r.visits}</td><td class="num">${r.adh==null?'—':r.adh+'%'}</td></tr>${OPEN===r.id?detail(r):''}`).join('')||'<tr><td colspan="8" class="mz-empty">No madrassa matches.</td></tr>'}</tbody></table></div></div>`;
       $('m-table').querySelectorAll('th').forEach(t=>t.onclick=()=>{sort=[t.dataset.k,sort[0]===t.dataset.k?-sort[1]:1];draw();});
       $('m-table').querySelectorAll('tr.click').forEach(t=>t.onclick=()=>{OPEN=OPEN===t.dataset.id?null:t.dataset.id;const sc=$('m-table').querySelector('.mz-scroll').scrollTop;draw();$('m-table').querySelector('.mz-scroll').scrollTop=sc;});
     }
     function detail(r){
-      const t=DB.meta.today;
-      return `<tr class="detail"><td colspan="10"><div style="font-size:12.5px;margin-bottom:6px">Enrolled students: <b>${r.m.enr??'—'}</b> · Cluster: <b>${esc(r.m.cluster)}</b></div><div class="lessons">${r.m.lessons.map(([d,h,tm],i)=>{const cls=h?'held':!d?'none':d<asOf()?'due':'';const lab=h?'Held':!d?'No date':d<asOf()?'Not marked held':d<t?'Awaiting update':'Upcoming';return `<div class="les-box ${cls} ${r.vs.some(v=>v.lesson===i+1)?'seen':''}"><b>Lesson ${i+1}</b>${d?fmtD(d):'—'}<br>${tm?tm+'<br>':''}${lab}</div>`;}).join('')}</div></td></tr>`;
+      const v=r.vs.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+      return `<tr class="detail"><td colspan="8"><div style="font-size:12.5px">Cluster: <b>${esc(r.m.cluster)}</b> · Trainer: <b>${esc(r.m.trainer)}</b> · ${v.length?'Monitored: '+v.map(x=>`Lesson ${x.lesson??'—'} on ${fmtD(x.date)}`).join('; '):'No classroom monitoring form received yet.'}</div></td></tr>`;
     }
     $('q').oninput=draw;$('q-st').onchange=draw;draw();
-    $('x-m').onclick=()=>exportCSV('madrassa_tracker.csv',[['ID','Madrassa','Cluster','District','Course','Trainer','Enrolled students','Classes held','Completion %','Held vs due %','Not marked held','Next class','Monitoring status','Monitoring forms','Activities fully done %'],...shown.map(r=>[r.id,r.name,r.m.cluster,r.district,r.arm,r.m.trainer,r.m.enr,r.s.held,r.done,r.due,r.s.unmarked,r.next,KIND[r.mstat][0],r.visits,r.adh])]);
+    $('x-m').onclick=()=>exportCSV('madrassa_tracker.csv',[['ID','Madrassa','Cluster','District','Course','Trainer','Monitoring status','Appointment date','Monitoring forms','Activities fully done %'],...shown.map(r=>[r.id,r.name,r.m.cluster,r.district,r.arm,r.m.trainer,KIND[r.mstat][0],r.appt,r.visits,r.adh])]);
   }];
 },
 district(){
-  const t=DB.meta.today,end=addDays(t,7),students=l=>{const k=l.filter(m=>m.enr!=null);return k.length?`${sum(k.map(m=>m.enr))} <span class="mz-tehsil">${P(k.length,l.length)} reported</span>`:'<span class="badge badge-grey">Not provided</span>';},known=l=>l.some(m=>m.enr!=null)?sum(l.map(m=>m.enr||0)):'';
-  const rows=groupBy(M,'district').map(([d,l])=>{const x=sched(l),p=l.map(m=>progOf(m.id)).filter(Boolean);
-    return {d,l,x,cluster:l[0].cluster,st:known(l),started:l.filter(m=>m.lessons.some(z=>z[1])).length,contacted:p.length,done:p.filter(z=>z.kind==='done').length,appt:p.filter(z=>z.kind==='appt').length,
-      next:sum(l.map(m=>m.lessons.filter(z=>z[0]&&!z[1]&&z[0]>=t&&z[0]<end).length))};}).sort((a,b)=>(pct(b.x.held,b.x.total)??0)-(pct(a.x.held,a.x.total)??0));
+  const rows=groupBy(M,'district').map(([d,l])=>{const p=l.map(m=>progOf(m.id)).filter(Boolean),ids=new Set(l.map(m=>m.id));
+    return {d,l,cluster:l[0].cluster,contacted:p.length,done:p.filter(z=>z.kind==='done').length,appt:p.filter(z=>z.kind==='appt').length,refused:p.filter(z=>z.kind==='refused').length,
+      monitored:new Set(observed(DB.visits.filter(v=>ids.has(v.id))).map(v=>v.id)).size};}).sort((a,b)=>(pct(b.contacted,b.l.length)??0)-(pct(a.contacted,a.l.length)??0));
   const courses=groupBy(M,'armLabel');
-  const html=head('District Report','How is each district doing?','One line per district, highest course completion first, followed by a comparison of the two courses. “Reported” is the share of madrassas whose enrolment figure is in the class schedule.')
-  +'<div class="wide">'+table([['District'],['Madrassas','num'],['Enrolled students','num'],['Course completion','num'],['Due classes held','num'],['Madrassas started','num'],['Contacted','num'],['Visits done','num'],['Appointments','num'],['Classes next 7 days','num']],
-    rows.map(z=>[`<span class="mz-mauza">${esc(z.d)}</span><div class="mz-tehsil">${esc(z.cluster)}</div>`,z.l.length,students(z.l),`<span class="mz-bar"><span style="width:${pct(z.x.held,z.x.total)||0}%;background:var(--series-1)"></span></span><span class="mz-pct">${P(z.x.held,z.x.total)}</span>`,P(z.x.heldDue,z.x.due),P(z.started,z.l.length),P(z.contacted,z.l.length),P(z.done,z.l.length),P(z.appt,z.l.length),z.next]))+'</div>'
+  const html=head('District Report','How is each district doing?','One line per district, highest share of madrassas contacted first, followed by a comparison of the two courses.')
+  +'<div class="wide">'+table([['District'],['Madrassas','num'],['Contacted','num'],['Visits done','num'],['Appointments','num'],['Refused','num'],['Monitored (form received)','num']],
+    rows.map(z=>[`<span class="mz-mauza">${esc(z.d)}</span><div class="mz-tehsil">${esc(z.cluster)}</div>`,z.l.length,P(z.contacted,z.l.length),P(z.done,z.l.length),P(z.appt,z.l.length),P(z.refused,z.l.length),P(z.monitored,z.l.length)]))+'</div>'
   +'<div class="mz-toolbar"><button class="btn" id="x-d">⬇ Export district report</button></div>'
   +'<div class="land-prog-head">Course comparison</div>'
-  +table([['Course'],['Madrassas','num'],['Enrolled students','num'],['Course completion','num'],['Due classes held','num'],['Madrassas started','num'],['Contacted','num']],
-    courses.map(([c,l])=>{const x=sched(l);return [`<span class="mz-mauza">${esc(c)}</span>`,l.length,students(l),P(x.held,x.total),P(x.heldDue,x.due),P(l.filter(m=>m.lessons.some(z=>z[1])).length,l.length),P(l.filter(m=>progOf(m.id)).length,l.length)];}))
-  +grid([card('d1','Due classes held, by district','% of classes due up to the last schedule update that were held',460),card('d2','Madrassas that have started classes','% of madrassas in each district',460)],2)
-  +grid([card('d3','Lesson-by-lesson progress of each course','% of madrassas that have held each lesson',320)]);
+  +table([['Course'],['Madrassas','num'],['Contacted','num'],['Visits done','num'],['Appointments','num'],['Monitored (form received)','num']],
+    courses.map(([c,l])=>{const p=l.map(m=>progOf(m.id)).filter(Boolean),ids=new Set(l.map(m=>m.id));return [`<span class="mz-mauza">${esc(c)}</span>`,l.length,P(p.length,l.length),P(p.filter(z=>z.kind==='done').length,l.length),P(p.filter(z=>z.kind==='appt').length,l.length),P(new Set(observed(DB.visits.filter(v=>ids.has(v.id))).map(v=>v.id)).size,l.length)];}))
+  +grid([card('d1','Madrassas contacted, by district','% of madrassas in each district on the progress report',460),card('d2','Madrassas monitored, by district','% of madrassas with a classroom monitoring form',460)],2);
   return [html,()=>{
-    pctBar('d1',rows.map(z=>[z.d,z.x.heldDue,z.x.due]).sort((a,b)=>(pct(b[1],b[2])??-1)-(pct(a[1],a[2])??-1)),true,'classes');
-    pctBar('d2',rows.map(z=>[z.d,z.started,z.l.length]).sort((a,b)=>b[1]/b[2]-a[1]/a[2]),true,'madrassas');
-    const o=opts({});Object.assign(o.scales.y,{min:0,max:100});o.scales.y.ticks.callback=v=>v+'%';o.scales.x.grid={display:false};o.plugins.legend.display=true;o.plugins.legend.position='bottom';
-    o.plugins.tooltip.callbacks={label:c=>`${c.dataset.label}: ${c.raw}%`};
-    o.plugins.datalabels={display:c=>c.dataset.data[c.dataIndex]>0,anchor:'end',align:'end',offset:0,color:CV('--text'),font:{size:10,weight:'600'},formatter:v=>Math.round(v)+'%'};o.layout={padding:{top:18}};
-    chart('d3',{type:'bar',data:{labels:Array.from({length:DB.meta.lessons},(_,i)=>'L'+(i+1)),datasets:courses.map(([c,l])=>({label:c,backgroundColor:CV(c==='Tolerance'?'--series-1':'--series-4'),borderRadius:4,maxBarThickness:26,data:Array.from({length:DB.meta.lessons},(_,i)=>pct(l.filter(m=>m.lessons[i][1]).length,l.length))}))},options:o});
-    $('x-d').onclick=()=>exportCSV('district_report.csv',[['District','Cluster','Madrassas','Enrolled students (reported)','Course completion %','Due classes held %','Madrassas started %','Contacted %','Visits done %','Appointments %','Classes next 7 days'],...rows.map(z=>[z.d,z.cluster,z.l.length,z.st,pct(z.x.held,z.x.total),pct(z.x.heldDue,z.x.due),pct(z.started,z.l.length),pct(z.contacted,z.l.length),pct(z.done,z.l.length),pct(z.appt,z.l.length),z.next])]);
+    pctBar('d1',rows.map(z=>[z.d,z.contacted,z.l.length]).sort((a,b)=>b[1]/b[2]-a[1]/a[2]),true,'madrassas');
+    pctBar('d2',rows.map(z=>[z.d,z.monitored,z.l.length]).sort((a,b)=>b[1]/b[2]-a[1]/a[2]),true,'madrassas');
+    $('x-d').onclick=()=>exportCSV('district_report.csv',[['District','Cluster','Madrassas','Contacted %','Visits done %','Appointments %','Refused %','Monitored %'],...rows.map(z=>[z.d,z.cluster,z.l.length,pct(z.contacted,z.l.length),pct(z.done,z.l.length),pct(z.appt,z.l.length),pct(z.refused,z.l.length),pct(z.monitored,z.l.length)])]);
   }];
 }};
 

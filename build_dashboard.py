@@ -3,9 +3,9 @@
 Reads  : newest SurveyCTO export in ..\\Data (.dta or *_WIDE.csv)
          ..\\Instrument\\Madrassah_Classroom_Monitoring.xlsx   (labels, lesson timetables)
          ..\\Instrument\\Attachments\\prefill_madrassah.xlsx    (150-madrassa frame)
-         newest "Classes schedule*.xlsx" (green cell = class held)
-Online : sheets.local.txt (git-ignored) holds the Google Sheet links for the schedule and
-         progress report; they are downloaded fresh to ..\\Data\\online on every build.
+Online : sheets.local.txt (git-ignored) holds the Google Sheet link of the monitoring team's
+         daily progress report; it is downloaded fresh to ..\\Data\\online on every build.
+         The class-schedule sheet is not used anywhere in the dashboard.
 Writes : index.html  (data AES-256-GCM encrypted with the dashboard password)
 
 Password: password.local.txt (git-ignored) or env var DASHBOARD_PASSWORD.
@@ -24,8 +24,6 @@ INSTR = PROJECT / "Instrument"
 FORM = INSTR / "Madrassah_Classroom_Monitoring.xlsx"
 PREFILL = INSTR / "Attachments" / "prefill_madrassah.xlsx"
 PBKDF2_ITER = 310_000
-GREEN = "FFC6EFCE"
-LESSONS = 12
 
 
 def newest(patterns, folders):
@@ -40,7 +38,7 @@ def fetch_online():
         return {}
     out = {}
     for line in cfg.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"\s*(schedule|progress)\s*=.*?/spreadsheets/d/([\w-]+)", line)
+        m = re.match(r"\s*(progress)\s*=.*?/spreadsheets/d/([\w-]+)", line)
         if not m:
             continue
         kind, sheet_id = m[1], m[2]
@@ -121,33 +119,6 @@ def load_form():
     return choices, acts
 
 
-# ------------------------------------------------------------------ schedule
-def load_schedule(online=None):
-    f = online or newest(["Classes schedule*.xlsx", "*[Ss]chedule*.xlsx"], [DATA_DIR, INSTR / "Attachments"])
-    if f is None:
-        sys.exit("Class schedule workbook not found.")
-    wb = openpyxl.load_workbook(f, data_only=True)
-    ws = next((wb[n] for n in ("Schedules", "Sheet1") if n in wb.sheetnames), wb.worksheets[0])
-    head = {txt(c.value).lower(): c.column for c in ws[1] if c.value}
-    id_col, issue_col, enr_col = head["no."], head.get("issues"), head["enrolled students"]
-    out = {}
-    for r in range(2, ws.max_row + 1):
-        mid = txt(ws.cell(r, id_col).value)
-        if not re.fullmatch(r"M\d{3}", mid):
-            continue
-        lessons = []
-        for n in range(1, LESSONS + 1):
-            c = head[f"lesson {n}"]
-            cell = ws.cell(r, c)
-            held = bool(cell.fill.fill_type) and str(cell.fill.fgColor.rgb) == GREEN
-            d = cell.value.date().isoformat() if isinstance(cell.value, dt.datetime) else None
-            tm = minutes(ws.cell(r + 2, c).value)
-            lessons.append({"d": d, "h": int(held), "t": tm})
-        out[mid] = {"enr": code(ws.cell(r, enr_col).value), "lessons": lessons,
-                    "issue": txt(ws.cell(r, issue_col).value) if issue_col else ""}
-    return out, f
-
-
 # ------------------------------------------------------------------ monitoring export
 def load_export():
     f = newest(["*Classroom Monitoring*.dta", "*_WIDE.csv"], [DATA_DIR])
@@ -163,7 +134,7 @@ def load_export():
     return d, f
 
 
-def build_visits(d, choices, acts, frame, sched):
+def build_visits(d, choices, acts, frame):
     visits = []
     for _, r in d.iterrows():
         g = lambda c: r[c] if c in d.columns else None
@@ -178,9 +149,6 @@ def build_visits(d, choices, acts, frame, sched):
         planned = max((a["to"] or 0 for a in alist), default=0) or None
         arrive, cstart, leave = minutes(g("arrival_time")), minutes(g("cls_start_time")), minutes(g("departure_time"))
         students = code(g("cls_students"))
-        s = sched.get(mid)
-        sl = s["lessons"][lesson - 1] if s and lesson else None
-        enr = s["enr"] if s else None
         langs = [choices.get("lang_instr", {}).get(code(x), x) for x in txt(g("cls_lang")).split()]
         if txt(g("cls_lang_other")):
             langs = [l for l in langs if l != "Other"] + [txt(g("cls_lang_other"))]
@@ -189,7 +157,6 @@ def build_visits(d, choices, acts, frame, sched):
         dur = pd.to_numeric(g("duration"), errors="coerce")
         acc = pd.to_numeric(g("gpsaccuracy"), errors="coerce")
         stay = leave - cstart if leave is not None and cstart is not None and leave >= cstart else None
-        late = cstart - sl["t"] if sl and sl["t"] is not None and cstart is not None else None
 
         enum = txt(g("enum_label")) or choices.get("enum_name", {}).get(code(g("enum_name")), "Not recorded")
         visits.append({
@@ -197,9 +164,9 @@ def build_visits(d, choices, acts, frame, sched):
             "status": status, "statusLabel": choices.get("status_survey", {}).get(status, "Not recorded"),
             "marks": marks, "planned": planned,
             "arrive": clock(arrive), "start": clock(cstart), "leave": clock(leave),
-            "startObs": int(cstart is not None), "stay": stay, "late": late,
+            "startObs": int(cstart is not None), "stay": stay,
             "arrivedBefore": None if arrive is None or cstart is None else int(arrive <= cstart),
-            "students": students, "enrolled": enr, "langs": langs,
+            "students": students, "langs": langs,
             "engaged": engaged, "misgivings": misg,
             "theme": choices.get("theme_main", {}).get(theme) if theme else None,
             "comment": txt(g("cls_comments")),
@@ -257,21 +224,18 @@ def main():
     choices, acts = load_form()
     pre = pd.read_excel(PREFILL)
     online = fetch_online()
-    sched, sched_file = load_schedule(online.get("schedule"))
     frame, madrassas = {}, []
     for _, r in pre.iterrows():
         mid = txt(r["madrassa_id"]).upper()
-        s = sched.get(mid, {"enr": None, "issue": "", "lessons": [{"d": None, "h": 0, "t": None}] * LESSONS})
         m = {"id": mid, "name": txt(r["madrassa_name"]), "cluster": txt(r["cluster"]),
              "district": txt(r["district"]).replace("Muzzafargarh", "Muzaffargarh"),
              "trainer": txt(r["trainer_name"]), "arm": code(r["treatment_code"]), "armLabel": txt(r["treatment"]),
-             "enr": s["enr"], 
-             "lessons": [[x["d"], x["h"], clock(x["t"])] for x in s["lessons"]]}
+             }
         frame[mid] = m
         madrassas.append(m)
 
     d, export_file = load_export()
-    visits = build_visits(d, choices, acts, frame, sched) if len(d) else []
+    visits = build_visits(d, choices, acts, frame) if len(d) else []
 
     progress, progress_file = load_progress(online.get("progress"))
     unknown = [p['id'] for p in progress if p['id'] not in frame]
@@ -282,12 +246,9 @@ def main():
         t = pd.to_datetime(d["submissiondate"], errors="coerce").max()
         last_sub = None if pd.isna(t) else t.date().isoformat()
     now = dt.datetime.now()
-    held_dates = [l[0] for m in madrassas for l in m["lessons"] if l[1] and l[0]]
     payload = {
         "meta": {"generated": now.strftime("%d %b %Y, %I:%M %p").lstrip("0"), "today": now.date().isoformat(),
-                 "lastSubmission": last_sub, "lastHeld": max(held_dates, default=None),
-                 "scheduleUpdated": dt.date.fromtimestamp(sched_file.stat().st_mtime).isoformat(),
-                 "lessons": LESSONS,
+                 "lastSubmission": last_sub,
                  "progressUpdated": dt.date.fromtimestamp(progress_file.stat().st_mtime).isoformat() if progress_file else None},
         "progress": progress,
         "madrassas": madrassas,
@@ -298,12 +259,9 @@ def main():
     html = tpl.replace("__PAYLOAD__", json.dumps(encrypt(payload, get_password())))
     (HERE / "index.html").write_text(html, encoding="utf-8")
 
-    held = sum(l[1] for m in madrassas for l in m["lessons"])
     print(f"Export   : {export_file.name if export_file else 'none'}  ({len(d)} submissions)")
-    print(f"Schedule : {sched_file.name}")
     print(f"Progress : {progress_file.name if progress_file else 'none'}  ({len(progress)} madrassas)")
-    print(f"Madrassas: {len(madrassas)} | classes held {held} of {len(madrassas) * LESSONS} "
-          f"({held / (len(madrassas) * LESSONS):.1%}) | monitoring visits {len(visits)} ")
+    print(f"Madrassas: {len(madrassas)} | monitoring visits {len(visits)}")
     print(f"index.html written ({len(html) // 1024} KB, encrypted)")
 
 

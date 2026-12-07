@@ -505,7 +505,6 @@
         <button class="btn filters-toggle" id="filters-toggle" onclick="toggleFilters()">⚙ Filters</button>
         <button class="btn ghost" onclick="resetFilters()">↺ Reset filters</button>
         <button class="btn" onclick="exportExcel()" title="Download the current view as an Excel workbook">⬇ Excel</button>
-        <button class="btn" onclick="exportPDF()" title="Print or save the dashboard as PDF">🖨 PDF</button>
       </div>
     </div>
     <div class="filters" id="filters">
@@ -818,7 +817,6 @@ async function exportExcel(){
     XLSX.writeFile(wb,`madrassah_dashboard_${stamp()}.xlsx`);
   }catch(err){alert('Excel export failed: '+err.message);}
 }
-function exportPDF(){window.print();}
 
 function render(){
   applyFilters();

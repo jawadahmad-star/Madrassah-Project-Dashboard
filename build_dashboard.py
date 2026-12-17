@@ -187,16 +187,21 @@ def load_progress(online=None):
     id_c, st_c, dt_c = head["madrassah id"], head["status"], head.get("appointment date")
     rows = []
     for r in range(2, ws.max_row + 1):
-        mid, status = txt(ws.cell(r, id_c).value).upper(), txt(ws.cell(r, st_c).value).upper()
+        mid, raw = txt(ws.cell(r, id_c).value).upper(), txt(ws.cell(r, st_c).value)
+        status = raw.upper()
         if not mid:
             continue
-        kind = ("done" if "DONE" in status else "refused" if "REFUS" in status
-                else "appt" if ("APPOINT" in status or "SCHEDUL" in status) else "other")
+        # A long remark (e.g. "newly appointed teacher has not started") is not an appointment:
+        # only a status that *starts* with Appointment / Scheduled counts as one.
+        kind = ("done" if status.startswith("DONE") or status.endswith(" DONE") else "refused" if status.startswith("REFUS")
+                else "appt" if status.startswith(("APPOINT", "SCHEDUL"))
+                else "pending" if len(status.split()) > 3 else "other")
+        note = re.sub(r"\s*The sheet will be updated[^.]*\.?", "", raw).strip() if kind == "pending" else ""
         v = ws.cell(r, dt_c).value if dt_c else None
         if isinstance(v, str) and txt(v).upper() not in ("", "N/A", "NA", "-"):
             v = pd.to_datetime(v, errors="coerce", dayfirst=True)
         day = v.date().isoformat() if isinstance(v, dt.datetime) and not pd.isna(v) else None
-        rows.append({"id": mid, "kind": kind, "status": status.title() or "Not stated", "date": day})
+        rows.append({"id": mid, "kind": kind, "status": note or status.capitalize() or "Not stated", "note": note, "date": day})
     return rows, f
 
 

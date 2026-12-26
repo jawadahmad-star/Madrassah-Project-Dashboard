@@ -687,13 +687,13 @@ overview(){
   +`<div class="story"><h4>In short</h4><ul>
     <li>The monitoring team has contacted <b>${P(c.contacted,M.length)}</b> of madrassas (${c.contacted} of ${M.length}): <b>${c.done}</b> visit(s) done, <b>${c.appt}</b> appointment(s) fixed, ${c.pending?`<b>${c.pending}</b> class(es) pending, `:''}<b>${c.refused}</b> refused.</li>
     <li>${nextDay?`Next appointment date: <b>${fmtD(nextDay)}</b> (${appts.filter(p=>p.date===nextDay).length} madrassa(s)).`:'No upcoming appointment is listed.'}</li>
-    <li>${ob.length?`${ob.length} classroom observation(s) received. <b>${P(k[1],k.seen)}</b> of planned activities were fully done and an average of <b>${a2?Math.round(10*a1/a2)/10:'—'}</b> students were present per class.`:'No classroom observation has been received for this selection yet.'}</li>
+    <li>${ob.length?`${ob.length} classroom observation(s) received. <b>${P(k[1],k.seen)}</b> of observed activities were fully done (activities marked “Not observed” are excluded) and an average of <b>${a2?Math.round(10*a1/a2)/10:'—'}</b> students were present per class.`:'No classroom observation has been received for this selection yet.'}</li>
   </ul></div>`
   +block(1,'How far has monitoring reached?','Based on the daily progress report. The bar shows all madrassas in the selection.')
   +`<div class="chart-card card-block">${statusBar()}</div>`+progressTable(prog())
   +block(2,'What did monitors see inside the classroom?',ob.length?`Based on ${ob.length} classroom observation form(s). With so few visits, treat these as early signs only.`:'Waiting for the first observation form.')
   +(ob.length?kpis([
-    kpi('green','✅',P(k[1],k.seen),'Of planned activities were fully done',`${k[1]} of ${k.seen} activities`,pct(k[1],k.seen)),
+    kpi('green','✅',P(k[1],k.seen),'Of observed activities were fully done',`${k[1]} of ${k.seen} observed; ${k[4]} not observed`,pct(k[1],k.seen)),
     kpi('amber','🧑‍🎓',a2?Math.round(10*a1/a2)/10:'—','Students present per class (average)',`${a1} students in ${a2} classes`,null),
     kpi('','🙋',P(e1,e2),'Of classes had interested students',`${e1} of ${e2} classes`,pct(e1,e2)),
     kpi('navy','⏳',P(t1,t2),'Of the planned class time was covered',`${t1} of ${t2} minutes`,pct(t1,t2))]):noVisits);
